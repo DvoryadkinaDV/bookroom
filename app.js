@@ -167,8 +167,51 @@ function roomSVG() {
 }
 function cover(b, cls = '') {
   const c = BOOK_COLORS[(b.color || 0) % BOOK_COLORS.length];
-  return `<div class="cover ${cls}" style="--c1:${c[0]};--c2:${c[1]}"><span class="cover-t">${esc(b.title)}</span><span class="cover-a">${esc(b.author || '')}</span></div>`;
+  const img = okCover(b.cover) ? `<img class="cimg" src="${esc(b.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+  return `<div class="cover ${cls}" style="--c1:${c[0]};--c2:${c[1]}"><span class="cover-t">${esc(b.title)}</span><span class="cover-a">${esc(b.author || '')}</span>${img}</div>`;
 }
+/* ----- real covers: Open Library + Google Books, or the reader's own photo ----- */
+const okCover = u => typeof u === 'string' && (/^https:\/\/(covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com)\/[^\s"'<>]+$/.test(u) || /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(u));
+let coverCands = [], coverTok = 0;
+function shrink(src) { // any image -> small local JPEG, so the cover works offline
+  return new Promise((ok, no) => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try { const w = Math.min(260, im.naturalWidth), h = Math.round(im.naturalHeight * w / im.naturalWidth), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); ok(c.toDataURL('image/jpeg', 0.82)); } catch (e) { no(e); } };
+    im.onerror = no; im.src = src;
+  });
+}
+function coverStrip(sel) {
+  return `<button type="button" class="cv none ${sel ? '' : 'on'}" data-action="pick-cover" data-i="-1">Без обложки</button>` +
+    coverCands.map((c, i) => `<button type="button" class="cv ${c.url === sel ? 'on' : ''}" data-action="pick-cover" data-i="${i}" aria-label="${esc(c.title || 'Обложка')}"><img src="${esc(c.url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('');
+}
+async function findCovers(f) {
+  const title = f.title.value.trim(), hint = $('#covhint', root), box = $('#covers', root);
+  if (!title) return toast('Сначала напиши название книги');
+  if (!navigator.onLine) { hint.textContent = 'Нет интернета — обложку можно найти позже или добавить своё фото.'; return; }
+  const q = [title, f.author.value.trim()].filter(Boolean).join(' '), tok = ++coverTok;
+  hint.textContent = 'Ищу обложки…';
+  const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [g, o] = await Promise.all([
+    get('https://www.googleapis.com/books/v1/volumes?maxResults=8&printType=books&fields=items(volumeInfo(title,authors,pageCount,imageLinks))&q=' + encodeURIComponent(q)),
+    get('https://openlibrary.org/search.json?limit=6&fields=key,title,author_name,cover_i,number_of_pages_median,edition_count&q=' + encodeURIComponent(q)),
+  ]);
+  const list = [], ol = id => `https://covers.openlibrary.org/b/id/${Number(id)}-M.jpg`;
+  ((g && g.items) || []).forEach(x => { const v = x.volumeInfo || {}, t = v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail); if (t) list.push({ url: t.replace(/^http:/, 'https:').replace('&edge=curl', ''), title: v.title, author: (v.authors || []).join(', '), pages: v.pageCount }); });
+  const docs = (o && o.docs) || [];
+  docs.forEach(d => { if (d.cover_i > 0) list.push({ url: ol(d.cover_i), title: d.title, author: (d.author_name || []).join(', '), pages: d.number_of_pages_median }); });
+  const top = docs.find(d => d.cover_i > 0 && d.edition_count > 1 && /^\/works\/OL\d+W$/.test(d.key));
+  if (top) {
+    const e = await get(`https://openlibrary.org${top.key}/editions.json?limit=50`), more = [];
+    ((e && e.entries) || []).forEach(x => { const c = (x.covers || []).find(i => i > 0); if (c) more.push({ url: ol(c), title: x.title, author: (top.author_name || []).join(', '), pages: x.number_of_pages, rus: (x.languages || []).some(l => l.key === '/languages/rus') }); });
+    more.sort((a, b) => (b.rus ? 1 : 0) - (a.rus ? 1 : 0)); list.push(...more);
+  }
+  if (tok !== coverTok || !root.contains(box)) return;
+  const seen = new Set(), cur = f.cover.value;
+  coverCands = coverCands.filter(c => c.url === cur).concat(list.filter(c => okCover(c.url) && c.url !== cur && !seen.has(c.url) && seen.add(c.url))).slice(0, 14);
+  box.innerHTML = coverStrip(cur);
+  hint.textContent = list.length ? 'Выбери издание — обложка сохранится в книге.' : 'Ничего не нашлось. Попробуй уточнить название или автора — или добавь своё фото обложки.';
+}
+
 function entryCard(e, sticky) {
   const b = bookOf(e.bookId), src = b ? b.title : e.src;
   const meta = [src ? esc(src) : '', e.page ? `стр. ${esc(e.page)}` : ''].filter(Boolean).join(' · ');
@@ -390,12 +433,18 @@ function bookSheet(id, status) {
   const b = id ? bookOf(id) : { title: '', author: '', pages: '', status: status || 'want', deadline: '' };
   if (!b) return;
   const st = { want: 'Хочу', reading: 'Читаю', done: 'Прочитано' };
+  const cur = okCover(b.cover) ? b.cover : ''; coverCands = cur ? [{ url: cur, title: b.title }] : []; coverTok++;
   sheet(`<form data-form="book" data-id="${id || ''}"><h2>${id ? 'Книга' : 'Новая книга'}</h2>
     <label class="f">Название<input class="in" name="title" required value="${esc(b.title)}" placeholder="Например, «Маленький принц»"></label>
     <label class="f">Автор<input class="in" name="author" value="${esc(b.author || '')}" placeholder="Необязательно"></label>
     <div class="seg">${Object.entries(st).map(([k, t]) => `<label><input type="radio" name="status" value="${k}" ${k === b.status ? 'checked' : ''}>${t}</label>`).join('')}</div>
     <div class="two"><label class="f">Страниц<input class="in" name="pages" type="number" inputmode="numeric" min="1" max="20000" value="${esc(b.pages || '')}" placeholder="320"></label>
       <label class="f">Дочитать к<input class="in" name="deadline" type="date" value="${esc(b.deadline || '')}"></label></div>
+    <div class="f" style="margin-bottom:16px;font-size:13px;font-weight:600;color:var(--muted)">Обложка
+      <div class="covers" id="covers">${coverStrip(cur)}</div>
+      <div class="actions" style="margin-top:8px"><button type="button" class="btn soft sm" data-action="find-covers">Найти в интернете</button><button type="button" class="btn soft sm" data-action="cover-photo">Своё фото</button></div>
+      <p class="small" id="covhint" style="font-weight:400;margin-top:8px">${id ? '' : 'Напиши название — и я поищу обложки разных изданий.'}</p></div>
+    <input type="hidden" name="cover" value="${esc(cur)}"><input type="file" id="coverfile" accept="image/*" hidden>
     <div class="actions"><button class="btn grow">Сохранить</button>${id ? `<button type="button" class="btn danger" data-action="del-book" data-id="${id}">Удалить</button>` : ''}</div></form>`);
   if (!id) setTimeout(() => $('input[name=title]', root)?.focus(), 320);
 }
@@ -476,6 +525,16 @@ function setStatus(b, s) {
 const A = {
   nav: d => { view = d.view; bookId = null; render(true); },
   back: () => { bookId = null; render(true); },
+  'find-covers': (d, el) => findCovers(el.closest('form')),
+  'cover-photo': () => $('#coverfile', root).click(),
+  'pick-cover': (d, el) => {
+    const f = el.closest('form'), c = coverCands[Number(d.i)];
+    el.parentElement.querySelectorAll('.cv').forEach(x => x.classList.toggle('on', x === el));
+    f.cover.value = c ? c.url : ''; if (!c) return;
+    if (!f.author.value.trim() && c.author) f.author.value = c.author;
+    if (!f.pages.value && c.pages > 0) f.pages.value = c.pages;
+    if (c.url.startsWith('https://covers.openlibrary.org/')) shrink(c.url).then(u => { if (okCover(u) && f.isConnected && f.cover.value === c.url) { f.cover.value = u; c.url = u; } }).catch(() => {});
+  },
   shop: shopSheet,
   claim: d => {
     const q = quests().find(x => x.id === d.id), k = dkey(); if (!q || !q.done || q.claimed) return;
@@ -542,7 +601,7 @@ const FORMS = {
   book: f => {
     const title = f.title.value.trim(); if (!title) return;
     const id = f.dataset.id, status = f.status.value;
-    const data = { title, author: f.author.value.trim(), pages: Number(f.pages.value) || 0, deadline: f.deadline.value, updatedAt: Date.now() };
+    const data = { title, author: f.author.value.trim(), pages: Number(f.pages.value) || 0, deadline: f.deadline.value, cover: okCover(f.cover.value) ? f.cover.value : '', updatedAt: Date.now() };
     let b;
     if (id) { b = bookOf(id); Object.assign(b, data); }
     else { b = { id: uid(), createdAt: Date.now(), page: 0, status: 'want', color: S.books.length % 6, order: Math.max(0, ...S.books.map(x => x.order || 0)) + 1, ...data }; S.books.push(b); shelfTab = status; }
@@ -577,6 +636,13 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.name === 'type' && t.form?.dataset.form === 'entry') t.form.text.placeholder = TYPES[t.value].ph;
+  if (t.name === 'title' && t.form && t.form.dataset.form === 'book' && !t.form.dataset.id && !t.form.cover.value && t.value.trim()) findCovers(t.form);
+  if (t.id === 'coverfile' && t.files[0]) {
+    const f = t.closest('form'), url = URL.createObjectURL(t.files[0]);
+    shrink(url).then(u => { coverCands = [{ url: u, title: 'Своё фото' }].concat(coverCands.filter(c => c.url !== u)).slice(0, 14); f.cover.value = u; $('#covers', root).innerHTML = coverStrip(u); $('#covhint', root).textContent = 'Фото добавлено как обложка.'; })
+      .catch(() => toast('Не получилось прочитать это фото')).finally(() => URL.revokeObjectURL(url));
+    t.value = '';
+  }
   if (t.dataset.change === 'log-book') { const b = bookOf(t.value); t.form.page.value = b.page || ''; $('#loghint').textContent = logHint(b); }
   if (t.id === 'importfile' && t.files[0]) {
     const r = new FileReader();
@@ -587,7 +653,7 @@ document.addEventListener('change', ev => {
         if (!confirm('Заменить всё, что есть сейчас, данными из копии?')) return;
         const sid = x => String(x ?? '').replace(/[^\w-]/g, '') || uid(), num = x => Math.max(0, Number(x) || 0);
         S = { ...blank(), profile: { ...blank().profile, ...d.profile, onboarded: true },
-          books: d.books.map(b => ({ ...b, id: sid(b.id), pages: num(b.pages), page: num(b.page), color: num(b.color), rating: num(b.rating), status: ['want', 'reading', 'done'].includes(b.status) ? b.status : 'want' })),
+          books: d.books.map(b => ({ ...b, cover: okCover(b.cover) ? b.cover : '', id: sid(b.id), pages: num(b.pages), page: num(b.page), color: num(b.color), rating: num(b.rating), status: ['want', 'reading', 'done'].includes(b.status) ? b.status : 'want' })),
           entries: d.entries.filter(e => TYPES[e.type]).map(e => ({ ...e, id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now() })),
           sessions: (Array.isArray(d.sessions) ? d.sessions : []).map(s => ({ ...s, pages: num(s.pages), date: String(s.date) })) };
         S.profile.goal = Math.max(1, num(S.profile.goal) || 20);
@@ -599,6 +665,8 @@ document.addEventListener('change', ev => {
     r.readAsText(t.files[0]);
   }
 });
+
+document.addEventListener('error', ev => { const t = ev.target; if (!t || t.tagName !== 'IMG') return; if (t.classList.contains('cimg')) t.remove(); else if (t.closest('.cv')) t.closest('.cv').remove(); }, true);
 
 if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
 initGame(S.game);

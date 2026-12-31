@@ -195,6 +195,16 @@ textarea.in{min-height:120px;resize:vertical;line-height:1.45}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 104px);transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:20px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:88vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* ---------- real covers ---------- */
+.cover{position:relative}
+.cimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;background:var(--c1)}
+.covers{display:flex;gap:10px;overflow-x:auto;margin:8px -20px 0;padding:4px 20px 6px;scrollbar-width:none}
+.covers::-webkit-scrollbar{display:none}
+.cv{flex:none;width:74px;height:111px;border-radius:5px 10px 10px 5px;overflow:hidden;background:var(--bg2);box-shadow:var(--shadow-s);border:3px solid transparent;font-size:12px;font-weight:600;color:var(--muted);line-height:1.2;padding:0}
+.cv img{width:100%;height:100%;object-fit:cover;display:block}
+.cv.none{border:1.5px dashed var(--line);box-shadow:none;background:none;padding:6px}
+.cv.on{border:3px solid var(--accent)}
+
 /* ---------- game ---------- */
 :root{--wall:var(--accent-soft);--floor:var(--board);--base:var(--board-dot)}
 .hud{display:flex;align-items:center;gap:12px;margin-bottom:14px}
