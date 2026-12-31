@@ -22,6 +22,10 @@ const LEVELS = [0, 30, 100, 250, 500, 900, 1500];
 const LEVEL_NAMES = ['Семечко', 'Росток', 'Побег', 'Кустик', 'Деревце', 'Бутон', 'Цветение'];
 const THEMES = { peach: ['Персик', '#F8D5DC', '#FBF4EE'], lavender: ['Лаванда', '#E3DBF4', '#F7F4FC'], sage: ['Шалфей', '#D7E7D5', '#F5F8F2'] };
 
+const SP = '✦';
+const XP_LEVELS = [0, 40, 120, 250, 450, 700, 1000, 1400, 1900, 2500, 3200];
+const XP_NAMES = ['Первая страница', 'Закладка', 'Абзац', 'Глава', 'Том', 'Полка', 'Стеллаж', 'Читальный зал', 'Библиотека', 'Хранилище', 'Легенда'];
+
 const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const I = {
   room: svg('<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'),
@@ -63,8 +67,48 @@ function streak() {
   return n;
 }
 
+/* ================= game ================= */
+const xpLvl = xp => { let l = 0; XP_LEVELS.forEach((t, i) => { if (xp >= t) l = i; }); return l; };
+function initGame(g) {
+  const ok = g && typeof g === 'object', n = x => Math.max(0, Math.round(Number(x) || 0));
+  const ids = a => (Array.isArray(a) ? a : []).filter((id, i, arr) => ITEMS.some(it => it.id === id) && arr.indexOf(id) === i);
+  const seed = totalPages() + S.entries.length * 5 + S.books.filter(b => b.status === 'done').length * 50;
+  S.game = ok ? { xp: n(g.xp), coins: n(g.coins), owned: ids(g.owned), hidden: ids(g.hidden), badges: {}, q: { date: String((g.q && g.q.date) || ''), claimed: {} } }
+    : { xp: seed, coins: seed, owned: [], hidden: [], badges: {}, q: { date: '', claimed: {} } };
+  if (!ok) return;
+  BADGES.forEach(b => { if (g.badges && g.badges[b[0]]) S.game.badges[b[0]] = n(g.badges[b[0]]) || 1; });
+  ['read', 'save', 'act', 'note', 'pin'].forEach(k => { if (g.q && g.q.claimed && g.q.claimed[k]) S.game.q.claimed[k] = true; });
+}
+let pend = { gain: 0, level: -1, badges: [] };
+function award(n) { const b = xpLvl(S.game.xp); S.game.xp += n; S.game.coins += n; pend.gain += n; const a = xpLvl(S.game.xp); if (a > b) pend.level = a; }
+function checkBadges() { BADGES.forEach(([id, name, , test]) => { if (!S.game.badges[id] && test()) { S.game.badges[id] = Date.now(); pend.badges.push(name); award(25); } }); }
+function cheer(msg) {
+  checkBadges(); save(); render();
+  const parts = [msg]; if (pend.gain) parts.push(`+${pend.gain} ${SP}`);
+  pend.badges.forEach(b => parts.push(`награда «${b}»`));
+  const lv = pend.level; pend = { gain: 0, level: -1, badges: [] };
+  if (lv >= 0 && !root.classList.contains('open')) levelSheet(lv); else if (lv >= 0) parts.push(`уровень ${lv + 1}`);
+  toast(parts.filter(Boolean).join(' · '));
+}
+function quests() {
+  const k = dkey(), goal = S.profile.goal, today = t => !!t && dkey(t) === k, cnt = f => S.entries.filter(f).length;
+  const pool = [
+    { id: 'act', title: 'Сделай одно дело из «Применю»', cur: cnt(e => e.type === 'action' && e.done && today(e.doneAt)), max: 1, reward: 15 },
+    { id: 'note', title: 'Запиши мысль своими словами', cur: cnt(e => e.type === 'note' && today(e.createdAt)), max: 1, reward: 10 },
+    { id: 'pin', title: 'Приклей что-нибудь на доску', cur: cnt(e => e.pinned && today(e.pinnedAt)), max: 1, reward: 10 },
+  ];
+  const day = Math.floor(new Date(k + 'T12:00:00').getTime() / 864e5);
+  const list = [
+    { id: 'read', title: `Прочитай сегодня ${goal} стр.`, cur: pagesOn(k), max: goal, reward: 15 },
+    { id: 'save', title: 'Сохрани цитату из книги', cur: cnt(e => e.type === 'quote' && today(e.createdAt)), max: 1, reward: 10 },
+    pool[day % 3],
+  ];
+  const cl = S.game.q.date === k ? S.game.q.claimed : {};
+  return list.map(q => ({ ...q, cur: Math.min(q.cur, q.max), done: q.cur >= q.max, claimed: !!cl[q.id] }));
+}
+
 /* ================= pieces ================= */
-function plantSVG(l) {
+function plantInner(l) {
   const h = [0, 14, 26, 38, 50, 60, 68][l], top = 76 - h;
   let leaves = '';
   for (let i = 0; i < l; i++) {
@@ -73,7 +117,53 @@ function plantSVG(l) {
   }
   const flower = l >= 5 ? `<g transform="translate(50 ${top})">${[0, 72, 144, 216, 288].map(a => `<circle r="${l === 6 ? 6 : 4}" cy="${l === 6 ? -8 : -5}" transform="rotate(${a})" fill="var(--petal)"/>`).join('')}<circle r="${l === 6 ? 4.5 : 3}" fill="#F6DE9A"/></g>` : '';
   const stem = l ? `<path d="M50 76V${top}" stroke="var(--stem)" stroke-width="3.2" stroke-linecap="round" fill="none"/>` : `<ellipse cx="50" cy="75" rx="5" ry="3.4" fill="#B98E78"/>`;
-  return `<svg viewBox="0 0 100 100" role="img" aria-label="Растение: ${LEVEL_NAMES[l]}">${stem}${leaves}${flower}<path d="M35 80h30l-4 17H39z" fill="var(--pot)"/><rect x="31" y="74.5" width="38" height="8" rx="4" fill="var(--pot2)"/></svg>`;
+  return `${stem}${leaves}${flower}<path d="M35 80h30l-4 17H39z" fill="var(--pot)"/><rect x="31" y="74.5" width="38" height="8" rx="4" fill="var(--pot2)"/>`;
+}
+const plantSVG = l => `<svg viewBox="0 0 100 100" role="img" aria-label="Растение: ${LEVEL_NAMES[l]}">${plantInner(l)}</svg>`;
+
+const star = (x, y) => `<path d="M${x} ${y - 4}l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#F6D98A"/>`;
+const ITEMS = [
+  { id: 'candle', name: 'Свеча', price: 30, box: '116 88 32 32', draw: () => `<rect x="128" y="101" width="7" height="14.5" rx="1.5" fill="#FBF1DC"/><ellipse cx="131.5" cy="96.5" rx="2.6" ry="4.2" fill="#F6C56B"/>` },
+  { id: 'tea', name: 'Чашка чая', price: 40, box: '204 86 36 34', draw: () => `<path d="M219 103q-3-4 0-7M224 103q-3-4 0-7" stroke="#C9B7A8" stroke-width="1.5" fill="none" stroke-linecap="round"/><rect x="215" y="105.5" width="13" height="10" rx="3" fill="#F3B7C5"/><circle cx="229.5" cy="110" r="3" fill="none" stroke="#F3B7C5" stroke-width="1.8"/>` },
+  { id: 'rug', name: 'Коврик', price: 50, box: '80 180 200 46', draw: () => `<ellipse cx="180" cy="203" rx="94" ry="17" fill="#F5C9D3"/><ellipse cx="180" cy="203" rx="76" ry="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>` },
+  { id: 'picture', name: 'Картина', price: 60, box: '254 36 74 60', draw: () => `<rect x="262" y="44" width="58" height="44" rx="3" fill="#fff"/><rect x="266" y="48" width="50" height="36" fill="#DCEBF3"/><circle cx="304" cy="58" r="5" fill="#F8E3A0"/><path d="M266 84l14-16 10 9 10-13 16 20z" fill="#BFD9BC"/>` },
+  { id: 'stars', name: 'Звёзды за окном', price: 70, box: '132 30 96 84', draw: () => [[146, 46], [162, 62], [196, 44], [216, 70], [150, 92], [212, 96], [172, 40]].map(p => star(p[0], p[1])).join('') },
+  { id: 'lamp', name: 'Торшер', price: 80, box: '8 68 92 112', draw: () => `<circle cx="53.5" cy="108" r="36" fill="#FBE9A8" opacity=".3"/><rect x="52" y="108" width="3" height="64" fill="#C9A98F"/><ellipse cx="53.5" cy="173" rx="13" ry="3.5" fill="#C9A98F"/><path d="M39 108h29l-7-22H46z" fill="#F8E3A0"/>` },
+  { id: 'garland', name: 'Гирлянда', price: 90, box: '60 0 120 34', draw: () => {
+    let d = '', b = ''; const c = ['#F3B7C5', '#F8E3A0', '#BFD9BC', '#CFC3EC', '#BBD8EC'];
+    for (let x = 0; x <= 360; x += 6) { const y = 5 + 12 * Math.abs(Math.sin(Math.PI * x / 180)); d += (x ? 'L' : 'M') + x + ' ' + y.toFixed(1); if (x % 30 === 12) b += `<circle cx="${x}" cy="${(y + 4).toFixed(1)}" r="3.6" fill="${c[Math.floor(x / 30) % 5]}"/>`; }
+    return `<path d="${d}" stroke="#C4B0A2" stroke-width="1.4" fill="none"/>${b}`; } },
+  { id: 'shelf', name: 'Полка для книг', price: 100, box: '10 30 110 50', draw: () => {
+    const done = S.books.filter(b => b.status === 'done').slice(0, 8); let s = '';
+    (done.length ? done : [{ color: 2 }, { color: 4 }]).forEach((b, i) => { const h = 22 + (i * 7) % 11, c = BOOK_COLORS[(Number(b.color) || 0) % 6]; s += `<rect x="${24 + i * 10.5}" y="${70 - h}" width="9" height="${h}" rx="1.5" fill="${c[1]}"/>`; });
+    return s + `<rect x="18" y="70" width="94" height="5" rx="2" fill="#C9A98F"/>`; } },
+  { id: 'chair', name: 'Кресло', price: 130, box: '240 108 96 76', draw: () => `<rect x="262" y="172" width="5" height="7" fill="#B79F8C"/><rect x="311" y="172" width="5" height="7" fill="#B79F8C"/><rect x="258" y="116" width="62" height="54" rx="18" fill="#CFC3EC"/><rect x="252" y="146" width="74" height="27" rx="10" fill="#DDD3F3"/><rect x="247" y="138" width="14" height="35" rx="7" fill="#C3B5E6"/><rect x="317" y="138" width="14" height="35" rx="7" fill="#C3B5E6"/>` },
+  { id: 'cat', name: 'Кот', price: 160, box: '92 150 56 56', draw: () => `<path d="M131 196q14 2 11-11" stroke="#D8C4B8" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="118" cy="189" rx="15" ry="13" fill="#D8C4B8"/><path d="M110 166l1-10 7 6zM126 166l-1-10-7 6z" fill="#D8C4B8"/><circle cx="118" cy="171" r="10" fill="#D8C4B8"/><circle cx="114.5" cy="170.5" r="1.3" fill="#4A3F45"/><circle cx="121.5" cy="170.5" r="1.3" fill="#4A3F45"/><path d="M117 174h2l-1 1.4z" fill="#E6A5B5"/>` },
+];
+const doneBooks = () => S.books.filter(b => b.status === 'done').length;
+const BADGES = [
+  ['first', 'Первый шаг', 'отметить чтение', () => S.sessions.length > 0],
+  ['p100', 'Сто страниц', 'прочитать 100 стр.', () => totalPages() >= 100],
+  ['p500', 'Пятьсот страниц', 'прочитать 500 стр.', () => totalPages() >= 500],
+  ['p1000', 'Тысяча страниц', 'прочитать 1000 стр.', () => totalPages() >= 1000],
+  ['s3', 'Три дня подряд', 'читать 3 дня подряд', () => streak() >= 3],
+  ['s7', 'Неделя с книгой', 'читать 7 дней подряд', () => streak() >= 7],
+  ['s30', 'Месяц с книгой', 'читать 30 дней подряд', () => streak() >= 30],
+  ['e10', 'Десять находок', 'сохранить 10 записей', () => S.entries.length >= 10],
+  ['e50', 'Полсотни находок', 'сохранить 50 записей', () => S.entries.length >= 50],
+  ['b1', 'Первая книга', 'дочитать книгу', () => doneBooks() >= 1],
+  ['b5', 'Пять книг', 'дочитать 5 книг', () => doneBooks() >= 5],
+  ['a3', 'Слово и дело', 'сделать 3 дела «Применю»', () => S.entries.filter(e => e.type === 'action' && e.done).length >= 3],
+  ['d5', 'Уютная комната', 'купить 5 предметов', () => S.game.owned.length >= 5],
+];
+function roomSVG() {
+  const it = id => S.game.owned.includes(id) && !S.game.hidden.includes(id) ? ITEMS.find(x => x.id === id).draw() : '';
+  const h = new Date().getHours(), night = h >= 20 || h < 6, eve = h >= 17 && h < 20;
+  const sky = night ? '#6A6E9E' : eve ? '#F7CDB6' : '#CFE6F5';
+  const orb = night ? `<circle cx="210" cy="50" r="8" fill="#FBF1C9"/><circle cx="206.5" cy="47.5" r="7" fill="${sky}"/>` : `<circle cx="210" cy="${eve ? 84 : 50}" r="9" fill="#FBE6A2"/>`;
+  return `<svg class="scene" viewBox="0 0 360 230" role="img" aria-label="Твоя комната"><rect width="360" height="230" fill="var(--wall)"/><rect y="172" width="360" height="58" fill="var(--floor)"/><rect y="169" width="360" height="4" fill="var(--base)"/>
+    ${it('garland')}<rect x="128" y="26" width="104" height="92" rx="6" fill="#fff"/><rect x="134" y="32" width="92" height="80" rx="3" fill="${sky}"/>${orb}${it('stars')}<path d="M180 32v80M134 72h92" stroke="#fff" stroke-width="4"/>
+    ${it('picture')}${it('shelf')}<rect x="120" y="115" width="120" height="8" rx="3" fill="#fff"/><g transform="translate(152 48) scale(.7)">${plantInner(levelOf(totalPages()))}</g>${it('candle')}${it('tea')}${it('rug')}${it('lamp')}${it('chair')}${it('cat')}</svg>`;
 }
 function cover(b, cls = '') {
   const c = BOOK_COLORS[(b.color || 0) % BOOK_COLORS.length];
@@ -110,7 +200,7 @@ function viewWelcome() {
     ${plantSVG(3)}
     <p class="eyebrow">твоя комната для чтения</p>
     <h1>Читальня</h1>
-    <p class="muted">Приклеивай цитаты на доску, записывай мысли, планируй чтение — и забирай из книг то, что останется с тобой.</p>
+    <p class="muted">Читай, собирай цитаты и мысли, выполняй задания дня — и обставляй свою комнату. Каждая страница приносит искры.</p>
     <form data-form="welcome">
       <input class="in" name="name" placeholder="Как тебя зовут?" autocomplete="given-name" maxlength="30">
       <button class="btn wide">Войти в комнату</button>
@@ -124,6 +214,7 @@ function viewRoom() {
   const hi = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   const tp = totalPages(), l = levelOf(tp), st = streak(), td = pagesOn(dkey());
   const next = LEVELS[l + 1];
+  const gl = xpLvl(S.game.xp), gn = XP_LEVELS[gl + 1], gp = gn ? Math.round((S.game.xp - XP_LEVELS[gl]) / (gn - XP_LEVELS[gl]) * 100) : 100;
   const reading = byStatus('reading'), pinned = S.entries.filter(e => e.pinned).sort((a, b) => b.createdAt - a.createdAt);
   const pool = S.entries.filter(e => !e.pinned);
   let recall = pool.find(e => e.id === recallId);
@@ -135,12 +226,15 @@ function viewRoom() {
       <button class="icon-btn" data-action="settings" aria-label="Профиль и настройки">${I.user}</button>
     </header>
 
-    <section class="sill">${plantSVG(l)}
-      <div class="grow"><p class="lvl">${LEVEL_NAMES[l]}</p>
-        <p class="small">${next ? `ещё ${pg(next - tp)} до «${LEVEL_NAMES[l + 1]}»` : 'Твоё растение расцвело'}</p>
-        <div class="pills"><span class="pill">сегодня ${td} / ${S.profile.goal} стр.</span><span class="pill">${st} ${plural(st, DAYS)} подряд</span></div>
-      </div>
-    </section>
+    <section class="hud"><div class="lv" aria-label="Уровень ${gl + 1}">${gl + 1}</div>
+      <div class="grow"><p class="lvname">«${XP_NAMES[gl]}» · ${st} ${plural(st, DAYS)} подряд</p><div class="bar"><i style="width:${gp}%"></i></div>
+        <p class="small muted" style="margin-top:4px">${gn ? `ещё ${gn - S.game.xp} ${SP} до уровня ${gl + 2}` : 'высший уровень'}</p></div>
+      <button class="coins" data-action="shop" aria-label="Лавка. Искр: ${S.game.coins}">${SP} ${S.game.coins}<small>Лавка</small></button></section>
+    ${roomSVG()}
+    <p class="small muted" style="margin:8px 2px 0">${S.game.owned.length ? '' : 'В комнате пока пусто — копи искры и загляни в лавку. '}Растение: ${LEVEL_NAMES[l].toLowerCase()}${next ? `, ещё ${pg(next - tp)} до «${LEVEL_NAMES[l + 1]}»` : ''}.</p>
+
+    <div class="sec"><h2>Задания дня</h2></div>
+    <div class="card" style="padding:6px 16px">${quests().map(q => `<div class="quest ${q.claimed ? 'got' : ''}"><div class="grow"><p>${q.title}</p><div class="bar"><i style="width:${q.cur / q.max * 100}%"></i></div></div>${q.claimed ? `<span class="ok">${I.check}</span>` : q.done ? `<button class="btn sm" data-action="claim" data-id="${q.id}">Забрать +${q.reward} ${SP}</button>` : `<span class="small muted">${q.cur}/${q.max} · ${q.reward} ${SP}</span>`}</div>`).join('')}</div>
 
     <div class="sec"><h2>Сейчас читаю</h2>${reading.length ? `<a href="#" data-action="log">Отметить чтение</a>` : ''}</div>
     ${reading.length ? `<div class="card">${reading.map(b => `<div class="now" data-action="open-book" data-id="${b.id}" role="button" tabindex="0">${cover(b, 'mini')}
@@ -192,7 +286,7 @@ function journalList() {
   const list = S.entries.filter(e => (jFilter === 'all' || e.type === jFilter) && (!q || (e.text + ' ' + (bookOf(e.bookId)?.title || e.src || '')).toLowerCase().includes(q)))
     .sort((a, b) => b.createdAt - a.createdAt);
   if (!list.length) return S.entries.length ? `<div class="empty">Ничего не нашлось.</div>`
-    : `<div class="empty"><p>Дневник чтения пока пуст. Запиши первую мысль или цитату.</p><button class="btn soft" data-action="add-entry" data-type="quote">Добавить запись</button></div>`;
+    : `<div class="empty"><p>Коллекция пока пуста. Сохрани первую цитату или мысль — за каждую находку дают искры.</p><button class="btn soft" data-action="add-entry" data-type="quote">Добавить запись</button></div>`;
   let out = '', last = '';
   list.forEach(e => { const m = fmtDate(e.createdAt, { month: 'long', year: 'numeric' }); if (m !== last) { out += `<p class="eyebrow" style="margin:18px 2px 10px">${m}</p>`; last = m; } out += entryCard(e); });
   return out;
@@ -200,7 +294,7 @@ function journalList() {
 function viewJournal() {
   const f = { all: 'Все', quote: 'Цитаты', note: 'Заметки', action: 'Применю' };
   const todo = S.entries.filter(e => e.type === 'action' && !e.done).length;
-  return `<header class="head"><div><p class="eyebrow">${S.entries.length ? `записей: ${S.entries.length}${todo ? ` · ждут дела: ${todo}` : ''}` : 'всё, что ты выносишь из книг'}</p><h1>Дневник</h1></div></header>
+  return `<header class="head"><div><p class="eyebrow">${S.entries.length ? `записей: ${S.entries.length}${todo ? ` · ждут дела: ${todo}` : ''}` : 'всё, что ты выносишь из книг'}</p><h1>Находки</h1></div></header>
     <input class="in" id="jq" type="search" placeholder="Поиск по записям и книгам" value="${esc(jQuery)}" aria-label="Поиск" style="margin-bottom:12px">
     <div class="chips">${Object.entries(f).map(([k, t]) => `<button class="chip ${k === jFilter ? 'on' : ''}" data-action="j-filter" data-f="${k}">${t}</button>`).join('')}</div>
     <div id="jlist" style="margin-top:6px">${journalList()}</div>`;
@@ -214,7 +308,7 @@ function viewPlanner() {
   const yr = new Date().getFullYear();
   const doneYr = S.books.filter(b => b.status === 'done' && b.finishedAt && new Date(b.finishedAt).getFullYear() === yr).length;
   const reading = byStatus('reading'), want = byStatus('want');
-  return `<header class="head"><div><p class="eyebrow">маленькие шаги каждый день</p><h1>Планер</h1></div></header>
+  return `<header class="head"><div><p class="eyebrow">маленькие шаги каждый день</p><h1>Путь</h1></div></header>
     <section class="card"><div class="today">
         <div class="ring"><svg viewBox="0 0 120 120"><circle class="t" cx="60" cy="60" r="50"/><circle class="p" cx="60" cy="60" r="50" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/></svg><b><span>${td}<small>из ${goal} стр.</small></span></b></div>
         <div class="grow"><p style="font-weight:650;margin-bottom:4px">${td >= goal ? 'Цель дня выполнена' : td ? `Ещё ${pg(goal - td)} до цели` : 'Сегодня ещё не читали'}</p>
@@ -241,7 +335,10 @@ function viewPlanner() {
         <div class="grow" data-action="open-book" data-id="${b.id}" role="button" tabindex="0"><b style="font-family:var(--serif)">${esc(b.title)}</b><p class="small muted">${[esc(b.author || ''), b.pages ? pg(b.pages) : ''].filter(Boolean).join(' · ')}</p></div>
         <button class="btn soft sm" data-action="start-book" data-id="${b.id}">Начать</button>
         <div class="mv"><button data-action="move" data-id="${b.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше">${I.up}</button><button data-action="move" data-id="${b.id}" data-d="1" ${i < want.length - 1 ? '' : 'disabled'} aria-label="Ниже">${I.down}</button></div></div>`).join('')}</div>`
-      : `<div class="empty">Что собираешься прочитать? Собери очередь, чтобы не думать, что взять следующим.</div>`}`;
+      : `<div class="empty">Что собираешься прочитать? Собери очередь, чтобы не думать, что взять следующим.</div>`}
+
+    <div class="sec"><h2>Награды · ${Object.keys(S.game.badges).length} из ${BADGES.length}</h2></div>
+    <div class="badges">${BADGES.map(([id, name, how]) => `<div class="badge ${S.game.badges[id] ? 'on' : ''}"><i>★</i><b>${name}</b><span>${how}</span></div>`).join('')}</div>`;
 }
 
 /* ================= render ================= */
@@ -252,7 +349,7 @@ function render(anim) {
   if (!S.profile.onboarded) { v.innerHTML = viewWelcome(); nav.innerHTML = ''; return; }
   v.innerHTML = bookId ? viewBook() : ({ room: viewRoom, shelf: viewShelf, journal: viewJournal, planner: viewPlanner })[view]();
   const tab = (k, t) => `<button class="nav-btn ${!bookId && view === k || bookId && k === 'shelf' ? 'on' : ''}" data-action="nav" data-view="${k}">${I[k]}<span>${t}</span></button>`;
-  nav.innerHTML = tab('room', 'Комната') + tab('shelf', 'Полка') + `<button class="fab" data-action="add-menu" aria-label="Добавить">${I.plus}</button>` + tab('journal', 'Дневник') + tab('planner', 'Планер');
+  nav.innerHTML = tab('room', 'Комната') + tab('shelf', 'Полка') + `<button class="fab" data-action="add-menu" aria-label="Добавить">${I.plus}</button>` + tab('journal', 'Находки') + tab('planner', 'Путь');
   if (anim) { window.scrollTo(0, 0); v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); }
 }
 let toastT;
@@ -337,18 +434,33 @@ function settingsSheet() {
     <p class="small muted" style="margin-top:18px">Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p></form>`);
 }
 
+function shopSheet() {
+  const g = S.game;
+  sheet(`<h2>Лавка уюта</h2><p class="muted small">У тебя ${g.coins} ${SP}. Искры дают за страницы, находки, задания дня и награды.</p>
+    <div class="shop">${ITEMS.map(it => { const own = g.owned.includes(it.id), hid = g.hidden.includes(it.id);
+      return `<button class="item ${own ? (hid ? 'hid' : 'own') : g.coins < it.price ? 'no' : ''}" data-action="buy" data-id="${it.id}"><svg viewBox="${it.box}" aria-hidden="true">${it.draw()}</svg><b>${it.name}</b><small>${own ? (hid ? 'убрано · вернуть' : 'в комнате · убрать') : `${it.price} ${SP}`}</small></button>`; }).join('')}</div>`);
+}
+function levelSheet(l) {
+  const c = ['#F3B7C5', '#F8E3A0', '#BFD9BC', '#CFC3EC', '#BBD8EC'];
+  sheet(`<div style="text-align:center"><div class="confetti">${Array.from({ length: 16 }, (_, i) => `<i style="left:${4 + i * 6}%;background:${c[i % 5]};animation-delay:${(i * 37 % 10) / 20}s"></i>`).join('')}<div class="lv big">${l + 1}</div></div>
+    <p class="eyebrow">новый уровень</p><h2 style="font-size:26px;margin:4px 0 8px">«${XP_NAMES[l]}»</h2>
+    <p class="muted" style="margin-bottom:18px">У тебя ${S.game.coins} ${SP} — загляни в лавку и добавь уюта в комнату.</p>
+    <div class="actions"><button class="btn soft grow" data-action="shop">В лавку</button><button class="btn grow" data-action="close-sheet">Дальше</button></div></div>`);
+}
+
 /* ================= actions ================= */
 function addPages(b, newPage) {
   const before = levelOf(totalPages()), old = b.page || 0, delta = newPage - old;
   b.page = newPage; b.updatedAt = Date.now();
   if (b.status === 'want') { b.status = 'reading'; b.startedAt = Date.now(); }
-  if (delta > 0) S.sessions.push({ id: uid(), bookId: b.id, date: dkey(), pages: delta, at: Date.now() });
+  if (delta > 0) { S.sessions.push({ id: uid(), bookId: b.id, date: dkey(), pages: delta, at: Date.now() }); award(delta); }
   const after = levelOf(totalPages());
   if (b.pages && newPage >= b.pages) { finishBook(b); return; }
-  save(); closeSheet(); render();
-  toast(after > before ? `Растение подросло: ${LEVEL_NAMES[after]}` : delta > 0 ? `+${pg(delta)} за сегодня` : 'Закладка переставлена');
+  closeSheet();
+  cheer(after > before ? `Растение подросло: ${LEVEL_NAMES[after]}` : delta > 0 ? `${pg(delta)} за сегодня` : 'Закладка переставлена');
 }
 function finishBook(b) {
+  if (!b.rewarded) { b.rewarded = true; award(50); }
   b.status = 'done'; b.finishedAt = b.finishedAt || Date.now(); b.updatedAt = Date.now(); if (b.pages) b.page = b.pages;
   save(); render(); finishedSheet(b);
 }
@@ -364,6 +476,18 @@ function setStatus(b, s) {
 const A = {
   nav: d => { view = d.view; bookId = null; render(true); },
   back: () => { bookId = null; render(true); },
+  shop: shopSheet,
+  claim: d => {
+    const q = quests().find(x => x.id === d.id), k = dkey(); if (!q || !q.done || q.claimed) return;
+    if (S.game.q.date !== k) S.game.q = { date: k, claimed: {} };
+    S.game.q.claimed[q.id] = true; award(q.reward); cheer('Задание выполнено');
+  },
+  buy: d => {
+    const it = ITEMS.find(x => x.id === d.id), g = S.game; if (!it) return;
+    if (g.owned.includes(it.id)) { g.hidden = g.hidden.includes(it.id) ? g.hidden.filter(x => x !== it.id) : [...g.hidden, it.id]; save(); render(); shopSheet(); return; }
+    if (g.coins < it.price) return toast(`Не хватает ${it.price - g.coins} ${SP} — почитай ещё немного`);
+    g.coins -= it.price; g.owned.push(it.id); cheer(`«${it.name}» теперь в комнате`); shopSheet();
+  },
   'add-menu': addMenu,
   'close-sheet': closeSheet,
   settings: settingsSheet,
@@ -376,11 +500,11 @@ const A = {
   'shelf-tab': d => { shelfTab = d.tab; render(); },
   'j-filter': d => { jFilter = d.f; render(); },
   recall: () => { const pool = S.entries.filter(e => !e.pinned && e.id !== recallId); if (pool.length) recallId = pool[Math.floor(Math.random() * pool.length)].id; render(); },
-  'toggle-pin': d => { const e = S.entries.find(x => x.id === d.id); e.pinned = !e.pinned; save(); render(); toast(e.pinned ? 'Прикреплено на доску' : 'Снято с доски'); },
-  'toggle-done': d => { const e = S.entries.find(x => x.id === d.id); e.done = !e.done; save(); render(); if (e.done) toast('Сделано — книга прочитана не зря'); },
+  'toggle-pin': d => { const e = S.entries.find(x => x.id === d.id); e.pinned = !e.pinned; if (e.pinned) e.pinnedAt = Date.now(); save(); render(); toast(e.pinned ? 'Прикреплено на доску' : 'Снято с доски'); },
+  'toggle-done': d => { const e = S.entries.find(x => x.id === d.id); e.done = !e.done; if (e.done) { e.doneAt = Date.now(); if (!e.rewarded) { e.rewarded = true; award(15); } cheer('Сделано — книга прочитана не зря'); } else { save(); render(); } },
   'del-entry': d => { if (!confirm('Удалить эту запись?')) return; S.entries = S.entries.filter(x => x.id !== d.id); save(); closeSheet(); render(); },
   'del-book': d => {
-    const b = bookOf(d.id); if (!b || !confirm(`Удалить «${b.title}»? Записи из неё останутся в дневнике.`)) return;
+    const b = bookOf(d.id); if (!b || !confirm(`Удалить «${b.title}»? Записи из неё останутся в находках.`)) return;
     S.entries.forEach(e => { if (e.bookId === b.id) { e.bookId = ''; e.src = b.title; } });
     S.books = S.books.filter(x => x.id !== b.id); S.sessions.forEach(s => { if (s.bookId === b.id) s.bookId = ''; });
     bookId = null; save(); closeSheet(); render(true);
@@ -411,9 +535,9 @@ const FORMS = {
   entry: f => {
     const text = f.text.value.trim(); if (!text) return;
     const id = f.dataset.id, data = { type: f.type.value, text, bookId: f.bookId.value, page: f.page.value.trim(), pinned: f.pinned.checked, updatedAt: Date.now() };
-    if (id) Object.assign(S.entries.find(x => x.id === id), data);
-    else S.entries.push({ id: uid(), createdAt: Date.now(), done: false, color: (S.entries.length * 5 + 1) % 6, ...data });
-    save(); closeSheet(); render(); toast(id ? 'Сохранено' : data.pinned ? 'Приклеено на доску' : 'Записано в дневник');
+    if (id) { const e = S.entries.find(x => x.id === id); if (data.pinned && !e.pinned) data.pinnedAt = Date.now(); Object.assign(e, data); }
+    else { S.entries.push({ id: uid(), createdAt: Date.now(), done: false, color: (S.entries.length * 5 + 1) % 6, pinnedAt: data.pinned ? Date.now() : 0, ...data }); award(5); }
+    closeSheet(); cheer(id ? 'Сохранено' : data.pinned ? 'Приклеено на доску' : 'Находка сохранена');
   },
   book: f => {
     const title = f.title.value.trim(); if (!title) return;
@@ -431,7 +555,7 @@ const FORMS = {
     if (b.pages) p = Math.min(p, b.pages);
     addPages(b, p);
   },
-  finished: f => { const b = bookOf(f.dataset.id); b.rating = Number(f.rating.value) || 0; b.takeaway = f.takeaway.value.trim(); save(); closeSheet(); render(); toast('Ещё одна книга с тобой'); },
+  finished: f => { const b = bookOf(f.dataset.id); b.rating = Number(f.rating.value) || 0; b.takeaway = f.takeaway.value.trim(); closeSheet(); cheer('Ещё одна книга с тобой'); },
   settings: f => { S.profile.name = f.name.value.trim(); S.profile.goal = Math.max(1, Math.min(1000, Number(f.goal.value) || 20)); save(); closeSheet(); render(); },
 };
 
@@ -467,6 +591,7 @@ document.addEventListener('change', ev => {
           entries: d.entries.filter(e => TYPES[e.type]).map(e => ({ ...e, id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now() })),
           sessions: (Array.isArray(d.sessions) ? d.sessions : []).map(s => ({ ...s, pages: num(s.pages), date: String(s.date) })) };
         S.profile.goal = Math.max(1, num(S.profile.goal) || 20);
+        initGame(d.game);
         if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
         save(); closeSheet(); bookId = null; render(true); toast('Копия загружена');
       } catch (e) { toast('Это не похоже на копию «Читальни»'); }
@@ -476,6 +601,7 @@ document.addEventListener('change', ev => {
 });
 
 if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
+initGame(S.game);
 render(true);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
