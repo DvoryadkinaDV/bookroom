@@ -159,8 +159,8 @@ textarea.plain{width:100%;border:0;background:transparent;resize:none;min-height
 #sheet-root{display:none}
 #sheet-root.open{display:block;position:fixed;inset:0;z-index:20}
 .overlay{position:absolute;inset:0;background:rgba(74,63,69,.32);animation:fadein .2s}
-.sheet{position:absolute;left:50%;bottom:0;width:100%;max-width:480px;transform:translateX(-50%);background:var(--bg);border-radius:28px 28px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 22px);max-height:90dvh;overflow-y:auto;animation:up .28s cubic-bezier(.2,.8,.2,1)}
-@keyframes up{from{transform:translate(-50%,40px);opacity:0}}
+.sheet{position:absolute;left:0;right:0;margin:0 auto;bottom:0;width:100%;max-width:480px;background:var(--bg);border-radius:28px 28px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 22px);max-height:90dvh;overflow-y:auto;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{bottom:-40px;opacity:0}}
 @keyframes fadein{from{opacity:0}}
 .grab{width:40px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 14px}
 .sheet h2{margin-bottom:14px}

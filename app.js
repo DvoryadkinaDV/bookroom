@@ -181,7 +181,7 @@ function shrink(src) { // any image -> small local JPEG, so the cover works offl
   });
 }
 function coverStrip(sel) {
-  return `<button type="button" class="cv none ${sel ? '' : 'on'}" data-action="pick-cover" data-i="-1">Без обложки</button>` +
+  return `<button type="button" class="cv none ${sel ? '' : 'on'}" data-action="pick-cover" data-i="-1">Без обложки</button><button type="button" class="cv none" data-action="cover-photo">+ Своё фото</button>` +
     coverCands.map((c, i) => `<button type="button" class="cv ${c.url === sel ? 'on' : ''}" data-action="pick-cover" data-i="${i}" aria-label="${esc(c.title || 'Обложка')}"><img src="${esc(c.url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('');
 }
 async function findCovers(f) {
@@ -209,7 +209,7 @@ async function findCovers(f) {
   const seen = new Set(), cur = f.cover.value;
   coverCands = coverCands.filter(c => c.url === cur).concat(list.filter(c => okCover(c.url) && c.url !== cur && !seen.has(c.url) && seen.add(c.url))).slice(0, 14);
   box.innerHTML = coverStrip(cur);
-  hint.textContent = list.length ? 'Выбери издание — обложка сохранится в книге.' : 'Ничего не нашлось. Попробуй уточнить название или автора — или добавь своё фото обложки.';
+  hint.textContent = list.length ? 'Выбери издание — обложка сохранится в книге.' : 'Ничего не нашлось. Попробуй уточнить название или автора — или нажми «+ Своё фото».';
 }
 
 function entryCard(e, sticky) {
@@ -442,7 +442,7 @@ function bookSheet(id, status) {
       <label class="f">Дочитать к<input class="in" name="deadline" type="date" value="${esc(b.deadline || '')}"></label></div>
     <div class="f" style="margin-bottom:16px;font-size:13px;font-weight:600;color:var(--muted)">Обложка
       <div class="covers" id="covers">${coverStrip(cur)}</div>
-      <div class="actions" style="margin-top:8px"><button type="button" class="btn soft sm" data-action="find-covers">Найти в интернете</button><button type="button" class="btn soft sm" data-action="cover-photo">Своё фото</button></div>
+      <div class="actions" style="margin-top:8px"><button type="button" class="btn soft sm" data-action="find-covers">Найти в интернете</button></div>
       <p class="small" id="covhint" style="font-weight:400;margin-top:8px">${id ? '' : 'Напиши название — и я поищу обложки разных изданий.'}</p></div>
     <input type="hidden" name="cover" value="${esc(cur)}"><input type="file" id="coverfile" accept="image/*" hidden>
     <div class="actions"><button class="btn grow">Сохранить</button>${id ? `<button type="button" class="btn danger" data-action="del-book" data-id="${id}">Удалить</button>` : ''}</div></form>`);
