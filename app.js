@@ -87,7 +87,8 @@ function cheer(msg) {
   checkBadges(); save(); render();
   const parts = [msg]; if (pend.gain) parts.push(`+${pend.gain} ${SP}`);
   pend.badges.forEach(b => parts.push(`награда «${b}»`));
-  const lv = pend.level; pend = { gain: 0, level: -1, badges: [] };
+  const lv = pend.level; if (TG && (pend.gain || lv >= 0)) { try { TG.HapticFeedback.notificationOccurred('success'); } catch (e) { /* old client */ } }
+  pend = { gain: 0, level: -1, badges: [] };
   if (lv >= 0 && !root.classList.contains('open')) levelSheet(lv); else if (lv >= 0) parts.push(`уровень ${lv + 1}`);
   toast(parts.filter(Boolean).join(' · '));
 }
@@ -246,11 +247,11 @@ function viewWelcome() {
     <h1>Читальня</h1>
     <p class="muted">Читай, собирай цитаты и мысли, выполняй задания дня — и обставляй свою комнату. Каждая страница приносит искры.</p>
     <form data-form="welcome">
-      <input class="in" name="name" placeholder="Как тебя зовут?" autocomplete="given-name" maxlength="30">
+      <input class="in" name="name" value="${esc(S.profile.name)}" placeholder="Как тебя зовут?" autocomplete="given-name" maxlength="30">
       <button class="btn wide">Войти в комнату</button>
     </form>
-    ${cloudOn ? `<button class="btn soft sm" data-action="login" style="margin-bottom:14px">У меня уже есть аккаунт</button>` : ''}
-    <p class="small muted">Работает без интернета. ${cloudOn ? 'С аккаунтом записи будут на всех твоих устройствах.' : 'Всё хранится на этом устройстве.'}</p>
+    ${cloudOn && !TG ? `<button class="btn soft sm" data-action="login" style="margin-bottom:14px">У меня уже есть аккаунт</button>` : ''}
+    <p class="small muted">${TG ? 'Записи сохраняются в твоём Telegram и будут на всех твоих устройствах.' : 'Работает без интернета. ' + (cloudOn ? 'С аккаунтом записи будут на всех твоих устройствах.' : 'Всё хранится на этом устройстве.')}</p>
   </section>`;
 }
 
@@ -391,6 +392,7 @@ function render(anim) {
   document.documentElement.dataset.theme = S.profile.theme;
   $('meta[name=theme-color]').content = THEMES[S.profile.theme][2];
   const v = $('#view'), nav = $('#nav');
+  tgChrome();
   if (!S.profile.onboarded) { v.innerHTML = viewWelcome(); nav.innerHTML = ''; return; }
   v.innerHTML = bookId ? viewBook() : ({ room: viewRoom, shelf: viewShelf, journal: viewJournal, planner: viewPlanner })[view]();
   const tab = (k, t) => `<button class="nav-btn ${!bookId && view === k || bookId && k === 'shelf' ? 'on' : ''}" data-action="nav" data-view="${k}">${I[k]}<span>${t}</span></button>`;
@@ -404,9 +406,9 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const root = $('#sheet-root');
 function sheet(html) {
   root.innerHTML = `<div class="overlay" data-action="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
-  root.classList.add('open'); document.body.style.overflow = 'hidden';
+  root.classList.add('open'); document.body.style.overflow = 'hidden'; tgChrome();
 }
-function closeSheet() { root.classList.remove('open'); root.innerHTML = ''; document.body.style.overflow = ''; }
+function closeSheet() { root.classList.remove('open'); root.innerHTML = ''; document.body.style.overflow = ''; tgChrome(); }
 
 function addMenu() {
   sheet(`<h2>Что добавим?</h2><div class="menu">
@@ -479,18 +481,20 @@ function settingsSheet() {
     <div class="f" style="margin-bottom:18px;font-size:13px;font-weight:600;color:var(--muted)">Настроение комнаты<div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="swatch ${k === S.profile.theme ? 'on' : ''}" data-action="theme" data-theme="${k}" style="background:linear-gradient(135deg,${t[1]} 50%,${t[2]} 50%)" aria-label="${t[0]}" title="${t[0]}"></button>`).join('')}</div></div>
     <button class="btn wide">Сохранить</button>
     <div class="sec"><h2>Мои данные</h2></div>
+    ${TG ? `<p class="small muted" style="margin-bottom:12px">${tgOK ? 'Записи сохраняются в твоём Telegram: открой «Читальню» в Telegram на другом устройстве — и они будут там.' + (tgErr ? ' Последняя попытка сохранить не прошла: ' + esc(tgErr) + '.' : '') : 'В этой версии Telegram записи хранятся только на этом устройстве.'}</p>
+    <button type="button" class="btn soft wide" data-action="import">Загрузить копию из файла</button>` : `
     ${cloudOn ? `<div id="acct" style="margin-bottom:18px">${accountBlock()}</div>` : ''}
     <p class="small muted" style="margin-bottom:12px">${cloudOn ? 'Копия в файле — на всякий случай или чтобы перенести записи без аккаунта.' : 'Записи хранятся только на этом устройстве. Сохрани копию, чтобы перенести их на другой телефон или не потерять.'}</p>
-    <div class="actions"><button type="button" class="btn soft grow" data-action="export">Сохранить копию</button><button type="button" class="btn soft grow" data-action="import">Загрузить копию</button></div>
+    <div class="actions"><button type="button" class="btn soft grow" data-action="export">Сохранить копию</button><button type="button" class="btn soft grow" data-action="import">Загрузить копию</button></div>`}
     <input type="file" id="importfile" accept="application/json,.json" hidden>
     <div class="sec"><h2>Перенести библиотеку</h2></div>
     <p class="small muted" style="margin-bottom:12px">Выгрузи свои книги из Goodreads или StoryGraph в файл CSV и загрузи его сюда. Книги добавятся к тем, что уже есть; повторы пропущу.</p>
     <button type="button" class="btn soft wide" data-action="import-csv">Загрузить файл CSV</button>
     <input type="file" id="csvfile" accept=".csv,text/csv,text/plain" hidden>
-    <div class="sec"><h2>Напоминание</h2></div>
+    ${TG ? '' : `<div class="sec"><h2>Напоминание</h2></div>
     <p class="small muted" style="margin-bottom:12px">Добавлю в календарь телефона ежедневное событие «Время почитать» — календарь сам напомнит в нужный час, даже без интернета.</p>
-    <div class="actions"><input class="in" id="remindtime" type="time" value="${esc(S.profile.remind || '21:00')}" style="flex:1" aria-label="Время напоминания"><button type="button" class="btn soft" data-action="remind">В календарь</button></div>
-    <p class="small muted" style="margin-top:18px">Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p></form>`);
+    <div class="actions"><input class="in" id="remindtime" type="time" value="${esc(S.profile.remind || '21:00')}" style="flex:1" aria-label="Время напоминания"><button type="button" class="btn soft" data-action="remind">В календарь</button></div>`}
+    <p class="small muted" style="margin-top:18px" ${TG ? 'hidden' : ''}>Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p></form>`);
 }
 
 function shopSheet() {
@@ -596,7 +600,10 @@ function fresh() {
     .then(setSession, e => { if (e.status === 400 || e.status === 401) { auth = null; saveAuth(); } throw e; }).finally(() => { refreshing = null; }));
 }
 const authErr = e => e.status === 429 ? 'Слишком часто — попробуй через пару минут' : e.status === 403 || e.status === 401 || e.status === 400 ? 'Код не подошёл или устарел' : !navigator.onLine ? 'Нет интернета' : 'Не получилось: ' + e.message;
-function touch() { if (!auth) return; if (!auth.dirty) { auth.dirty = true; saveAuth(); } clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
+function touch() {
+  if (TG && tgOK) { if (!tgm.dirty) { tgm.dirty = true; saveTg(); } clearTimeout(tgT); tgT = setTimeout(tgSync, 2500); }
+  if (!auth) return; if (!auth.dirty) { auth.dirty = true; saveAuth(); } clearTimeout(syncT); syncT = setTimeout(sync, 2500);
+}
 async function sync() {
   if (!cloudOn || !auth || syncing) return;
   if (!navigator.onLine) { syncErr = 'нет интернета'; return; }
@@ -643,6 +650,93 @@ async function startCloud() {
   if (auth) sync();
   document.addEventListener('visibilitychange', () => { if (auth && (document.visibilityState === 'visible' || auth.dirty)) sync(); });
   window.addEventListener('online', () => { if (auth) sync(); });
+}
+
+/* ================= Telegram Mini App ================= */
+// Inside Telegram the room is kept in Telegram CloudStorage (per user, per bot): no server, same data on every device.
+const TKEY = 'chitalnya.tg', CH = 3800;
+let TG = null, tgOK = false, tgErr = '', tgT, tgBusy = false, tgLast = [], tgm = { uid: '', rev: 0, n: 0, dirty: true, covers: {} };
+try { const m = JSON.parse(localStorage.getItem(TKEY) || 'null'); if (m && typeof m === 'object') tgm = { ...tgm, ...m, covers: { ...(m.covers || {}) } }; } catch (e) { /* fresh */ }
+const saveTg = () => { try { localStorage.setItem(TKEY, JSON.stringify(tgm)); } catch (e) { /* ignore */ } };
+const cs = (m, ...a) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('Telegram не отвечает')), 20000); TG.CloudStorage[m](...a, (e, v) => { clearTimeout(t); e ? rej(new Error(String(e))) : res(v); }); });
+const each = async (list, fn) => { for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(fn)); };
+const ckeys = (id, len) => Array.from({ length: Math.ceil(len / CH) }, (_, i) => `c_${id}_${i}`);
+function tgChrome() {
+  if (!TG) return;
+  try {
+    const c = THEMES[S.profile.theme][2]; TG.setHeaderColor(c); TG.setBackgroundColor(c);
+    if (root.classList.contains('open') || bookId) TG.BackButton.show(); else TG.BackButton.hide();
+  } catch (e) { /* old client */ }
+}
+async function tgSync() {
+  if (!TG || !tgOK || tgBusy) return;
+  tgBusy = true; clearTimeout(tgT);
+  try {
+    let meta = null; try { meta = JSON.parse(await cs('getItem', 'meta') || 'null'); } catch (e) { if (!/JSON/.test(e.message)) throw e; }
+    if (meta && meta.rev && meta.rev !== tgm.rev) {
+      const keys = Array.from({ length: Math.min(1000, Number(meta.n) || 0) }, (_, i) => 'd' + i), parts = await cs('getItems', keys);
+      const rd = JSON.parse(keys.map(k => parts[k] || '').join(''));
+      if (!Array.isArray(rd.books) || !Array.isArray(rd.entries)) throw new Error('копия повреждена');
+      const mine = new Map(S.books.map(b => [b.id, b.cover || ''])), need = [];
+      rd.books.forEach(b => {
+        const m = /^tg:(\d+)$/.exec(b.cover || ''); if (!m) return;
+        const loc = mine.get(b.id) || '';
+        if (loc.length === Number(m[1])) b.cover = loc; else { b.cover = ''; need.push([b.id, Number(m[1])]); }
+      });
+      const empty = !S.books.length && !S.entries.length && !S.sessions.length;
+      if (empty || (tgm.rev && !tgm.dirty)) { adopt(rd); tgm.dirty = false; } else { adopt(merge(S, rd)); tgm.dirty = true; }
+      tgm.rev = meta.rev; tgm.n = keys.length; tgLast = []; store(); saveTg();
+      if (!root.classList.contains('open') || !S.profile.onboarded) render();
+      for (const [id, len] of need) {
+        const ks = ckeys(id, len), o = await cs('getItems', ks), u = ks.map(k => o[k] || '').join(''), b = bookOf(id);
+        if (b && !b.cover && okCover(u)) { b.cover = u; tgm.covers[id] = u.length; }
+      }
+      if (need.length) { store(); saveTg(); if (!root.classList.contains('open')) render(); }
+    }
+    if (tgm.dirty || !meta) {
+      const at = S.updatedAt, local = {};
+      const books = S.books.map(b => { if (!b.cover || !b.cover.startsWith('data:')) return b; local[b.id] = b.cover; return { ...b, cover: 'tg:' + b.cover.length }; });
+      const json = JSON.stringify({ ...S, books }).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+      const chunks = []; for (let i = 0; i < json.length; i += CH) chunks.push(json.slice(i, i + CH));
+      let room = 1000 - chunks.length; // Telegram keeps up to 1024 keys per user
+      const gone = Object.keys(tgm.covers).filter(id => !local[id] || local[id].length !== tgm.covers[id]);
+      if (gone.length) { await cs('removeItems', gone.flatMap(id => ckeys(id, tgm.covers[id])).slice(0, 900)); gone.forEach(id => delete tgm.covers[id]); saveTg(); }
+      Object.values(tgm.covers).forEach(len => { room -= Math.ceil(len / CH); });
+      for (const [id, u] of Object.entries(local)) {
+        if (tgm.covers[id]) continue;
+        const ks = ckeys(id, u.length); if (room < ks.length) continue; room -= ks.length;
+        await each(ks.map((k, i) => [k, u.slice(i * CH, (i + 1) * CH)]), ([k, v]) => cs('setItem', k, v));
+        tgm.covers[id] = u.length; saveTg();
+      }
+      await each(chunks.map((v, i) => [i, v]).filter(([i, v]) => tgLast[i] !== v), ([i, v]) => cs('setItem', 'd' + i, v));
+      if (tgm.n > chunks.length) await cs('removeItems', Array.from({ length: tgm.n - chunks.length }, (_, i) => 'd' + (chunks.length + i)));
+      const rev = Date.now(); await cs('setItem', 'meta', JSON.stringify({ rev, n: chunks.length }));
+      tgLast = chunks; tgm.rev = rev; tgm.n = chunks.length; tgm.dirty = S.updatedAt !== at; saveTg();
+      if (tgm.dirty) touch();
+    }
+    tgErr = '';
+  } catch (e) { tgErr = e.message || 'ошибка'; }
+  finally { tgBusy = false; }
+}
+function startTelegram() {
+  let flag = false; try { flag = sessionStorage.getItem('chitalnya.intg') === '1'; } catch (e) { /* no storage */ }
+  if (!/tgWebApp/.test(location.hash) && !flag && !(window.Telegram && window.Telegram.WebApp)) return;
+  const boot = () => {
+    const t = window.Telegram && window.Telegram.WebApp; if (!t || !t.initData) return; // opened outside Telegram
+    try { sessionStorage.setItem('chitalnya.intg', '1'); } catch (e) { /* ignore */ }
+    TG = t; document.documentElement.classList.add('tg');
+    const u = (t.initDataUnsafe && t.initDataUnsafe.user) || {}, id = String(u.id || '');
+    try { t.ready(); t.expand(); if (t.disableVerticalSwipes) t.disableVerticalSwipes(); t.BackButton.onClick(() => { if (root.classList.contains('open')) closeSheet(); else if (bookId) A.back(); }); } catch (e) { /* old client */ }
+    tgOK = !!(id && t.CloudStorage && (!t.isVersionAtLeast || t.isVersionAtLeast('6.9')));
+    if (tgm.uid && id && tgm.uid !== id) { S = blank(); initGame(); tgm = { uid: id, rev: 0, n: 0, dirty: false, covers: {} }; store(); } // another Telegram account on this phone
+    tgm.uid = id; saveTg();
+    if (!S.profile.onboarded && !S.profile.name && u.first_name) S.profile.name = String(u.first_name).slice(0, 30);
+    render();
+    if (tgOK) tgSync();
+    document.addEventListener('visibilitychange', () => { if (tgOK && (document.visibilityState === 'visible' || tgm.dirty)) tgSync(); });
+  };
+  if (window.Telegram && window.Telegram.WebApp) return boot();
+  const sc = document.createElement('script'); sc.src = 'https://telegram.org/js/telegram-web-app.js'; sc.onload = boot; document.head.appendChild(sc);
 }
 
 /* ================= actions ================= */
@@ -853,6 +947,7 @@ document.addEventListener('error', ev => { const t = ev.target; if (!t || t.tagN
 if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
 initGame(S.game);
 render(true);
+startTelegram();
 startCloud();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
