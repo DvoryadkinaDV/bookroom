@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Читальня — ролики</title>
+<meta name="theme-color" content="#FBF4EE">
+<style>
+:root{--bg:#FBF4EE;--bg2:#F5E7DE;--surface:#FFFDFB;--ink:#4A3F45;--muted:#8A7B83;--line:#EEDFD6;--accent:#B45F78;--accent-soft:#F7DCE2;--on:#fff;
+  --peach:#FBDDCC;--blush:#F8D5DC;--lav:#E3DBF4;--sage:#D7E7D5;--butter:#F9ECC0;--sky:#D6E7F2;--board:#F1DFD0;--board-dot:#E6CDBA;
+  --wall:#F7DCE2;--floor:#F1DFD0;--base:#E6CDBA;--leaf:#A9CBA4;--stem:#8DB088;--pot:#E9BCA6;--pot2:#DCA78F;--petal:#F3B7C5;
+  --serif:ui-serif,"New York",Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.night{--bg:#1F1B24;--bg2:#17141B;--surface:#2B2632;--ink:#EFE8EC;--muted:#A99DA8;--line:#3B3442;--accent:#E8A3B9;--accent-soft:#40303C;--on:#2B1A23;
+  --peach:#4D3B36;--blush:#4F3743;--lav:#3D3752;--sage:#34463B;--butter:#4B4431;--sky:#30434F;--wall:#40303C;--floor:#2C2631;--base:#3E3547}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+svg{display:block}
+
+/* ---------- list of clips ---------- */
+#list{max-width:520px;margin:0 auto;padding:26px 20px 50px}
+#list h1{font-family:var(--serif);font-size:30px;margin-bottom:8px}
+#list .how{color:var(--muted);font-size:15px;line-height:1.5;margin-bottom:20px}
+#list ol{margin:0 0 20px;padding-left:20px;color:var(--muted);font-size:15px;line-height:1.5}
+#list a.clip{display:flex;gap:14px;align-items:center;background:var(--surface);border-radius:20px;padding:14px 16px;margin-bottom:10px;text-decoration:none;color:var(--ink);box-shadow:0 4px 14px rgba(120,90,80,.08)}
+#list a.clip b{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--serif);flex:none}
+#list a.clip span{font-weight:600;line-height:1.3}
+#list a.clip small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
+
+/* ---------- player ---------- */
+#player{position:fixed;inset:0;display:none;background:var(--bg);overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none}
+#player.show{display:block}
+#stage{position:absolute;left:50%;top:50%;width:360px;transform-origin:center;display:flex;flex-direction:column;justify-content:center;background:var(--bg);color:var(--ink);overflow:hidden}
+#gate{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:var(--bg);z-index:9;padding:30px;font-size:17px;line-height:1.5;color:var(--muted)}
+#gate b{display:block;font-family:var(--serif);font-size:26px;color:var(--ink);margin-bottom:10px}
+#gate.off{display:none}
+
+[data-t]{opacity:0;transition:opacity .5s ease,transform .6s ease}
+[data-t].on{opacity:1}
+.rise{transform:translateY(22px)}.rise.on{transform:none}
+.pop{transform:scale(.2)}.pop.on{transform:none;transition:opacity .25s ease,transform .55s cubic-bezier(.3,1.7,.5,1)}
+.room g.pop{transform-box:fill-box;transform-origin:50% 100%}
+
+.caps{position:relative;height:150px;flex:none}
+.cap{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--serif);font-weight:600;font-size:27px;line-height:1.18;padding:0 22px;letter-spacing:-.01em;text-wrap:balance}
+.cap.sm{font-size:23px}
+.roomwrap{position:relative;flex:none;margin:0 14px;border-radius:22px;overflow:hidden;box-shadow:0 10px 26px rgba(120,90,80,.16);transition:filter 1.4s ease}
+.roomwrap.grey{filter:grayscale(1) brightness(.93)}
+.room{width:100%;height:auto}
+.under{position:relative;height:236px;flex:none;padding:18px 18px 0}
+.mid{position:relative;height:420px;flex:none;padding:6px 18px 0}
+.abs{position:absolute;left:18px;right:18px;top:18px}
+.mid .abs{top:6px}
+
+.card{background:var(--surface);border-radius:22px;padding:16px;box-shadow:0 6px 22px rgba(120,90,80,.12)}
+.entry{border-radius:18px;padding:16px;box-shadow:0 4px 12px rgba(120,90,80,.12);font-size:16px;line-height:1.4}
+.entry .tag{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6;margin-bottom:6px}
+.entry.q{font-family:var(--serif);font-style:italic;font-size:19px}
+.entry small{display:block;margin-top:10px;font:400 12.5px var(--sans);font-style:normal;opacity:.65}
+.c0{background:var(--peach)}.c1{background:var(--blush)}.c2{background:var(--lav)}.c3{background:var(--sage)}.c4{background:var(--butter)}.c5{background:var(--sky)}
+.bar{height:8px;border-radius:9px;background:var(--bg2);overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:9px;background:var(--accent);transition:width 1s ease}
+.btn{display:inline-grid;place-items:center;min-height:44px;padding:0 20px;border-radius:99px;background:var(--accent);color:var(--on);font-weight:650;font-size:15px;transition:transform .15s}
+.btn.soft{background:var(--accent-soft);color:var(--accent)}
+.btn.press{transform:scale(.9)}
+.big{font-family:var(--serif);font-weight:600;font-size:40px;line-height:1.1;text-align:center}
+.sub{text-align:center;color:var(--muted);font-size:15px;margin-top:6px}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1;min-width:0}
+
+.fall i{position:absolute;top:0;width:26px;height:36px;border-radius:3px 6px 6px 3px;animation:drop 1.9s var(--d) both cubic-bezier(.5,0,.8,.6)}
+@keyframes drop{0%{transform:translateY(-60px) rotate(var(--r));opacity:1}70%{transform:translateY(150px) rotate(0);opacity:1}100%{transform:translateY(150px);opacity:0}}
+.plants{position:relative;height:300px}
+.plants svg{position:absolute;left:50%;top:0;width:300px;height:300px;margin-left:-150px;transition:opacity .3s}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:16px}
+.week div{text-align:center;font-size:12px;color:var(--muted)}
+.week i{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;background:var(--bg2);margin-top:6px;font-style:normal;font-weight:650;font-size:14px;transition:background .4s,color .4s,transform .4s}
+.week i.full{background:var(--accent);color:var(--on)}
+.week i.frz{background:var(--sky);color:var(--ink);transform:scale(1.15)}
+.week i.shake{animation:shake .5s infinite}
+@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.page p{height:11px;border-radius:6px;background:var(--ink);opacity:.75;margin-bottom:11px;transition:opacity 1s}
+.page p.gone{opacity:.07}
+.shelf{display:flex;align-items:flex-end;gap:5px;height:118px;padding:0 10px;border-bottom:8px solid #C9A98F;border-radius:0 0 4px 4px;margin-bottom:16px}
+.shelf i{flex:1;border-radius:3px 3px 0 0;transform-origin:50% 100%}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tiles div{border-radius:18px;padding:14px 8px;text-align:center}
+.tiles b{display:block;font-family:var(--serif);font-size:34px;font-weight:600;line-height:1.1}
+.tiles span{font-size:13px;font-weight:600}
+.pill{display:inline-block;background:var(--ink);color:var(--bg);border-radius:99px;padding:12px 22px;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+.pill::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#F08A8A;margin-right:9px}
+.coins{background:var(--butter);border-radius:16px;padding:9px 16px;font-weight:700;font-size:19px;font-variant-numeric:tabular-nums}
+.quest{display:flex;align-items:center;gap:12px;padding:10px 0}
+.quest + .quest{border-top:1px solid var(--line)}
+.quest p{font-size:14.5px;font-weight:600;margin-bottom:7px}
+.quest span{font-size:13px;font-weight:700;color:var(--accent);white-space:nowrap}
+.chk{width:26px;height:26px;flex:none;border-radius:9px;border:2px solid rgba(74,63,69,.35);display:grid;place-items:center;color:transparent;font-weight:800;transition:.3s}
+.chk.ok{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.boardg{background-color:var(--board);background-image:radial-gradient(var(--board-dot) 1.2px,transparent 1.3px);background-size:14px 14px;border-radius:22px;padding:20px 12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
+.boardg .entry{border-radius:4px 4px 14px 4px;font-size:13.5px;padding:14px 12px}
+.boardg .entry.q{font-size:15px}
+.boardg .entry:nth-child(odd){rotate:-1.6deg}.boardg .entry:nth-child(even){rotate:1.4deg}
+
+.end{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:5;pointer-events:none}
+.end img{width:96px;height:96px;border-radius:26px;box-shadow:0 10px 26px rgba(120,90,80,.18);margin-bottom:20px}
+.end h2{font-family:var(--serif);font-size:44px;font-weight:600;letter-spacing:-.01em}
+.end p{font-size:19px;color:var(--muted);margin:10px 0 26px;line-height:1.35;text-wrap:balance}
+.end span{background:var(--accent);color:var(--on);border-radius:99px;padding:13px 24px;font-weight:650;font-size:16px}
+</style>
+</head>
+<body>
+<div id="list"></div>
+<div id="player"><div id="stage"></div><div id="gate"></div></div>
+<script src="room.js"></script>
+<script>
+(() => {
+'use strict';
+const R = window.ROOM, $ = (s, r = document) => r.querySelector(s);
+const ORDER = ['garland', 'WINDOW', 'stars', 'picture', 'shelf', 'SILL', 'candle', 'tea', 'rug', 'lamp', 'chair', 'cat'];
+// room({ cat: 3.2, lamp: true }, { plant: 4, night: true }) — a number is the second the thing pops in
+function room(items = {}, o = {}) {
+  const sky = o.night ? '#6A6E9E' : '#CFE6F5';
+  const orb = o.night ? `<circle cx="210" cy="50" r="8" fill="#FBF1C9"/><circle cx="206.5" cy="47.5" r="7" fill="${sky}"/>` : `<circle cx="210" cy="50" r="9" fill="#FBE6A2"/>`;
+  const g = (id, inner) => id in items ? (typeof items[id] === 'number' ? `<g class="pop" data-t="${items[id]}">${inner}</g>` : inner) : '';
+  const parts = ORDER.map(id => id === 'WINDOW' ? `<rect x="128" y="26" width="104" height="92" rx="6" fill="#fff"/><rect x="134" y="32" width="92" height="80" rx="3" fill="${sky}"/>${orb}<path d="M180 32v80M134 72h92" stroke="#fff" stroke-width="4"/>`
+    : id === 'SILL' ? `<rect x="120" y="115" width="120" height="8" rx="3" fill="#fff"/><g transform="translate(152 48) scale(.7)">${R.plants[o.plant ?? 3]}</g>` : g(id, R.items[id])).join('');
+  return `<svg class="room" viewBox="0 0 360 230"><rect width="360" height="230" fill="var(--wall)"/><rect y="172" width="360" height="58" fill="var(--floor)"/><rect y="169" width="360" height="4" fill="var(--base)"/>${parts}</svg>`;
+}
+const caps = list => `<div class="caps">${list.map(([t, txt, cls]) => `<p class="cap rise ${cls || ''}" data-t="${t}">${txt}</p>`).join('')}</div>`;
+const end = (t, line) => `<div class="end" data-t="${t}"><img src="../icons/icon-192.png" alt=""><h2>Читальня</h2><p>${line}</p><span>бесплатно · chitalnya.online</span></div>`;
+const BC = ['#EDB39C', '#E6A5B5', '#BFB0E2', '#A9C9A7', '#E8CF7F', '#A5C7DE'];
+const nf = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+const SCENES = [
+  { title: 'Я прочитала 30 книг и не помню ни одной', note: 'боль → решение', html: () =>
+      caps([['0.2,4.3', 'Я прочитала 30&nbsp;книг…<br>и не помню ни одной'], ['5,8.6', 'Теперь помню']]) +
+      `<div class="roomwrap grey" id="rw">${room({ garland: 4.8, picture: 5.1, shelf: 5.4, lamp: 5.7, rug: 6, chair: 6.3, cat: 6.6 }, { plant: 4 })}
+        <div class="fall">${Array.from({ length: 14 }, (_, i) => `<i style="left:${14 + (i * 53) % 300}px;background:#B9B4B6;--d:${(0.3 + i * 0.24).toFixed(2)}s;--r:${(i % 2 ? 1 : -1) * (20 + i * 7 % 40)}deg"></i>`).join('')}</div></div>
+      <div class="under"><div class="abs entry q c1 rise" data-t="5.6,8.6">Зорко одно лишь сердце. Самого главного глазами не увидишь.<small>«Маленький принц» · повторено 3 раза</small></div></div>` + end(8.9, 'Чтобы книги оставались с тобой'),
+    run: at => at(4.5, () => $('#rw').classList.remove('grey')) },
+
+  { title: 'Что будет, если читать 20 страниц в день', note: 'растение растёт', html: () =>
+      caps([['0.2', 'Что будет, если читать<br>20&nbsp;страниц в день']]) +
+      `<div class="plants">${R.plants.map((p, i) => `<svg viewBox="0 0 100 100" data-t="${(0.8 + i * 1.15).toFixed(2)}${i < 6 ? ',' + (0.8 + (i + 1) * 1.15).toFixed(2) : ''}">${p}</svg>`).join('')}</div>
+      <div class="under"><p class="big" id="day" data-t="0.8">день 1</p><p class="sub" id="pgs" data-t="0.8">20 страниц</p></div>` + end(9.6, 'Каждая страница растит твою комнату'),
+    run: at => [1, 3, 7, 14, 30, 60, 100].forEach((d, i) => at(0.8 + i * 1.15, () => { $('#day').textContent = 'день ' + d; $('#pgs').textContent = nf(d * 20) + ' страниц'; })) },
+
+  { title: 'Моя комната месяц назад и сейчас', note: 'комната обставляется', html: () =>
+      caps([['0.2,2.7', 'Моя комната<br>месяц назад'], ['3,7.5', 'И сейчас'], ['7.8,10.8', 'Всё это куплено<br>за прочитанные страницы', 'sm']]) +
+      `<div class="roomwrap">${room({ candle: 3.2, tea: 3.6, rug: 4, picture: 4.4, lamp: 4.8, garland: 5.2, shelf: 5.6, chair: 6, stars: 6.4, cat: 6.8 }, { plant: 5 })}</div>
+      <div class="under"><p class="big" data-t="3"><span id="cnt">0</span></p><p class="sub" data-t="3">страниц прочитано</p></div>` + end(11, 'Читай — и обставляй свою комнату'),
+    run: (at, count) => count('#cnt', 0, 640, 3.2, 3.8) },
+
+  { title: 'Цитата, которую я бы забыла', note: 'цитата → доска', html: () =>
+      caps([['0.2,3.6', 'Цитата, которую<br>я бы забыла'], ['3.9,6.5', 'Сохранила<br>за полминуты'], ['6.8,10', 'Теперь она висит<br>у меня на доске', 'sm']]) +
+      `<div class="mid"><div class="abs entry q c1" data-t="0.4,6.5" style="min-height:190px"><span class="tag" style="font-style:normal;font-family:var(--sans)">Цитата</span><span id="tw"></span><small id="twsrc" style="opacity:0;transition:opacity .5s">Антуан де Сент-Экзюпери, «Маленький принц» · стр. 72</small></div>
+        <div class="abs boardg" data-t="6.8"><div class="entry c4">Применю: 20 страниц перед сном вместо ленты</div><div class="entry q c1 pop" data-t="7.4">Зорко одно лишь сердце. Самого главного глазами не увидишь.</div><div class="entry q c2">Ты навсегда в ответе за тех, кого приручил.</div><div class="entry c3">Мысль: важное растёт медленно</div></div></div>` + end(10.2, 'Собирай цитаты и мысли из книг'),
+    run: at => { const t = 'Зорко одно лишь сердце. Самого главного глазами не увидишь.'; for (let i = 1; i <= t.length; i++) at(0.8 + i * 0.045, () => { $('#tw').textContent = t.slice(0, i); }); at(3.9, () => { $('#twsrc').style.opacity = .65; }); } },
+
+  { title: 'Пропустила день, а серия не сгорела', note: 'оберег серии', html: () =>
+      caps([['0.2,3.2', 'POV: пропустила день'], ['3.6,7', 'А серия не сгорела'], ['7.3,10.2', 'Оберег серии —<br>за искры из прочитанного', 'sm']]) +
+      `<div class="roomwrap">${room({ garland: 1, candle: 1, rug: 1, chair: 1, cat: 1, lamp: 1 }, { plant: 5, night: true })}</div>
+      <div class="under"><p class="big" data-t="0.3"><span id="st">12</span> дней подряд</p>
+        <div class="week" data-t="0.3">${['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((d, i) => `<div>${d}<i id="d${i}" class="${i < 3 ? 'full' : ''}">${i < 3 ? 20 + i * 5 : ''}</i></div>`).join('')}</div></div>` + end(10.4, 'Читать каждый день стало проще'),
+    run: at => { at(1, () => { const d = $('#d3'); d.textContent = '?'; d.classList.add('shake'); }); at(3.6, () => { const d = $('#d3'); d.classList.remove('shake'); d.classList.add('frz'); d.textContent = '✦'; }); at(4.6, () => { const d = $('#d4'); d.classList.add('full'); d.textContent = '30'; $('#st').textContent = '13'; }); } },
+
+  { title: 'Прочитанное забывается за пару недель', note: 'повторение', html: () =>
+      caps([['0.2,3.6', 'Прочитанное забывается<br>за пару недель'], ['3.9,6', 'Если к нему<br>не возвращаться'], ['6.3,9.6', 'Минута повторения<br>в день']]) +
+      `<div class="mid"><div class="abs card page" data-t="0.3,6" style="padding:24px 22px 14px"><p class="sub" id="dd" style="height:auto;background:none;opacity:1;margin:0 0 16px;text-align:left">день 1</p>${Array.from({ length: 9 }, (_, i) => `<p id="ln${i}" style="width:${[100, 92, 97, 70, 100, 88, 95, 80, 55][i]}%"></p>`).join('')}</div>
+        <div class="abs rise" data-t="6.3"><p class="sub" style="margin:0 0 12px">повторение · 1 из 3</p><div class="entry q c2">Ты навсегда в ответе за тех, кого приручил.<small>«Маленький принц»</small></div>
+          <div class="row" style="margin-top:16px"><span class="btn soft grow">Покажи завтра</span><span class="btn grow" id="rem">Помню</span></div></div></div>` + end(9.8, 'Помни, о чём были книги'),
+    run: at => { [3, 7, 1, 5, 8, 0, 6, 2].forEach((n, i) => at(1 + i * 0.3, () => $('#ln' + n).classList.add('gone'))); [2, 4, 7, 10, 14].forEach((d, i) => at(1 + i * 0.5, () => { $('#dd').textContent = 'день ' + d; })); at(7.8, () => $('#rem').classList.add('press')); at(8.1, () => $('#rem').classList.remove('press')); } },
+
+  { title: 'Мой год в книгах', note: 'итоги года', html: () =>
+      caps([['0.2,3.5', 'Мой 2026<br>в книгах'], ['3.8,9.2', 'Итоги года —<br>одной карточкой']]) +
+      `<div class="mid"><div class="abs" data-t="0.2,3.5"><div class="shelf">${Array.from({ length: 12 }, (_, i) => `<i class="pop" data-t="${(0.4 + i * 0.12).toFixed(2)}" style="height:${62 + (i * 37) % 50}px;background:${BC[i % 6]}"></i>`).join('')}</div>
+          <div class="shelf">${Array.from({ length: 12 }, (_, i) => `<i class="pop" data-t="${(1.84 + i * 0.12).toFixed(2)}" style="height:${58 + (i * 53) % 54}px;background:${BC[(i + 3) % 6]}"></i>`).join('')}</div></div>
+        <div class="abs card rise" data-t="3.8" style="background:var(--bg2)"><p class="sub" style="margin:0">Диана · итоги чтения</p><p class="big" style="font-size:32px;margin-top:2px">Мой 2026 год</p>
+          <div class="tiles"><div class="c1"><b id="y0">0</b><span>книги</span></div><div class="c4"><b id="y1">0</b><span>страниц</span></div><div class="c3"><b id="y2">0</b><span>дней с книгой</span></div><div class="c2"><b id="y3">0</b><span>находок</span></div></div>
+          <p class="sub" style="margin-top:12px">любимая книга года</p><p style="text-align:center;font:600 17px var(--serif);margin-top:2px">Мастер и Маргарита</p></div></div>` + end(9.4, 'Твой год в книгах — в одной картинке'),
+    run: (at, count) => [[24, 0], [6480, 1], [212, 2], [137, 3]].forEach(([n, i]) => count('#y' + i, 0, n, 4.2 + i * 0.2, 1.6)) },
+
+  { night: true, title: 'Читаю перед сном вместо ленты', note: 'тёмная тема и таймер', html: () =>
+      caps([['0.2,3', 'Вечер.<br>Вместо ленты —'], ['3.3,7', '25&nbsp;страниц<br>с таймером'], ['7.3,10.2', 'И в комнате<br>стало уютнее']]) +
+      `<div class="roomwrap">${room({ lamp: 1, candle: 1.5, rug: true, chair: true, cat: true, garland: 7.5, stars: 7.9, tea: 8.3 }, { plant: 4, night: true })}</div>
+      <div class="under" style="text-align:center"><div class="abs" data-t="3.3,6.9"><span class="pill"><span id="clk">00:00</span> · Маленький принц</span></div>
+        <div class="abs card rise" data-t="7.1" style="font-weight:650">25 страниц за 30 мин · <span style="color:var(--accent)">+25 ✦</span></div></div>` + end(10.4, 'Уютное чтение перед сном'),
+    run: (at, count) => count('#clk', 0, 1800, 3.5, 3.2, s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0')) },
+
+  { title: '3 вещи, которые я делаю после каждой главы', note: 'цитата · заметка · применю', html: () =>
+      caps([['0.2', '3 вещи, которые я делаю<br>после каждой главы', 'sm']]) +
+      `<div class="mid" style="display:grid;gap:12px;align-content:start">
+        <div class="entry q c1 rise" data-t="1.2"><span class="tag" style="font-style:normal;font-family:var(--sans)">1 · Цитата</span>Мы в ответе за тех, кого приручили.</div>
+        <div class="entry c4 rise" data-t="3.6"><span class="tag">2 · Заметка</span>Важное видно не сразу — как розу среди тысячи других.</div>
+        <div class="entry c3 rise" data-t="6"><span class="tag">3 · Применю</span><div class="row"><span class="chk" id="ck">✓</span><span>Позвонить бабушке в воскресенье</span></div></div></div>` + end(9.8, 'Уноси из книг пользу'),
+    run: at => at(7.8, () => $('#ck').classList.add('ok')) },
+
+  { title: 'Приложение для чтения, но это игра', note: 'задания, искры, кот', html: () =>
+      caps([['0.2,3.4', 'Приложение для чтения.<br>Но это игра'], ['3.7,7', 'Задания дня,<br>искры, уровни'], ['7.3,10.4', 'И кот.<br>За 160 искр']]) +
+      `<div class="roomwrap">${room({ garland: true, picture: true, lamp: true, rug: true, chair: true, cat: 7.7 }, { plant: 5 })}</div>
+      <div class="under"><div class="card" style="padding:8px 16px"><div class="row" style="padding:6px 0 8px"><b class="grow" style="font-family:var(--serif);font-size:18px">Задания дня</b><span class="coins">✦ <span id="co">120</span></span></div>
+        ${[['Прочитай сегодня 20 стр.', 15], ['Сохрани цитату из книги', 10], ['Запиши мысль своими словами', 15]].map(([q, r], i) => `<div class="quest"><div class="grow"><p>${q}</p><div class="bar"><i id="b${i}"></i></div></div><span id="r${i}">${r} ✦</span></div>`).join('')}</div></div>` + end(10.6, 'Трекер чтения, в который хочется возвращаться'),
+    run: (at, count) => { [0, 1, 2].forEach(i => { at(1 + i * 0.8, () => { $('#b' + i).style.width = '100%'; }); at(4 + i * 0.7, () => { $('#r' + i).textContent = '✓'; }); }); count('#co', 120, 160, 4, 2.2); at(7.5, () => count('#co', 160, 0, 0, 0.6)); } },
+];
+
+/* ---------- list ---------- */
+$('#list').innerHTML = `<h1>Ролики «Читальни»</h1>
+  <p class="how">Десять коротких анимаций для Reels и сторис. Каждая длится 10–12 секунд и заканчивается заставкой с адресом.</p>
+  <ol><li>Открой эту страницу на телефоне.</li><li>Выбери ролик — появится экран «Готово?».</li><li>Включи запись экрана и коснись экрана: ролик начнётся через секунду.</li><li>После заставки останови запись и обрежь начало и конец в редакторе.</li></ol>
+  ${SCENES.map((s, i) => `<a class="clip" href="?n=${i + 1}"><b>${i + 1}</b><span>${s.title}<small>${s.note}</small></span></a>`).join('')}`;
+
+/* ---------- player ---------- */
+const n = Number(new URLSearchParams(location.search).get('n')), scene = SCENES[n - 1];
+if (!scene) return;
+const player = $('#player'), stage = $('#stage'), gate = $('#gate');
+$('#list').hidden = true; player.classList.add('show');
+if (scene.night) { document.documentElement.classList.add('night'); $('meta[name=theme-color]').content = '#1F1B24'; }
+let timers = [], frames = [];
+function layout() {
+  const k = Math.min(innerWidth / 360, innerHeight / 640), h = Math.min(innerHeight / k, 800);
+  stage.style.height = h + 'px'; stage.style.marginLeft = '-180px'; stage.style.marginTop = -h / 2 + 'px'; stage.style.transform = `scale(${k})`;
+}
+addEventListener('resize', layout); layout();
+function stop() { timers.forEach(clearTimeout); frames.forEach(f => { f.dead = true; }); timers = []; frames = []; }
+const at = (sec, fn) => timers.push(setTimeout(fn, sec * 1000));
+function count(sel, from, to, start, dur, fmt = nf) {
+  at(start, () => { const el = $(sel), t0 = performance.now(), f = { dead: false }; frames.push(f);
+    const step = now => { if (f.dead || !el.isConnected) return; const p = Math.min(1, (now - t0) / (dur * 1000)), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+}
+function play() {
+  stop(); stage.innerHTML = scene.html();
+  stage.querySelectorAll('[data-t]').forEach(el => { const [a, b] = el.dataset.t.split(',').map(Number); at(a, () => el.classList.add('on')); if (b) at(b, () => el.classList.remove('on')); });
+  if (scene.run) scene.run(at, count);
+}
+gate.innerHTML = `<div><b>Готово?</b>Включи запись экрана<br>и коснись экрана.<br><br><small>Ролик ${n}: ${scene.title}</small></div>`;
+player.addEventListener('click', () => { gate.classList.add('off'); stage.innerHTML = ''; stop(); timers.push(setTimeout(play, 1000)); });
+})();
+</script>
+</body>
+</html>
