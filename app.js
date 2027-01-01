@@ -43,13 +43,14 @@ const I = {
 };
 
 /* ================= state ================= */
-const blank = () => ({ v: 1, profile: { name: '', theme: 'peach', goal: 20, onboarded: false }, books: [], entries: [], sessions: [] });
+const blank = () => ({ v: 1, profile: { name: '', theme: 'peach', goal: 20, onboarded: false }, books: [], entries: [], sessions: [], deleted: {}, updatedAt: 0 });
 let S = blank();
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (raw && Array.isArray(raw.books)) S = { ...blank(), ...raw, profile: { ...blank().profile, ...raw.profile } };
 } catch (e) { /* start fresh */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не получилось сохранить — память устройства заполнена'); } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не получилось сохранить — память устройства заполнена'); } };
+const save = () => { S.updatedAt = Date.now(); store(); touch(); };
 
 let view = 'room', bookId = null, shelfTab = 'reading', jFilter = 'all', jQuery = '', recallId = null;
 
@@ -248,7 +249,8 @@ function viewWelcome() {
       <input class="in" name="name" placeholder="Как тебя зовут?" autocomplete="given-name" maxlength="30">
       <button class="btn wide">Войти в комнату</button>
     </form>
-    <p class="small muted">Всё хранится на этом устройстве и работает без интернета.</p>
+    ${cloudOn ? `<button class="btn soft sm" data-action="login" style="margin-bottom:14px">У меня уже есть аккаунт</button>` : ''}
+    <p class="small muted">Работает без интернета. ${cloudOn ? 'С аккаунтом записи будут на всех твоих устройствах.' : 'Всё хранится на этом устройстве.'}</p>
   </section>`;
 }
 
@@ -477,9 +479,17 @@ function settingsSheet() {
     <div class="f" style="margin-bottom:18px;font-size:13px;font-weight:600;color:var(--muted)">Настроение комнаты<div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="swatch ${k === S.profile.theme ? 'on' : ''}" data-action="theme" data-theme="${k}" style="background:linear-gradient(135deg,${t[1]} 50%,${t[2]} 50%)" aria-label="${t[0]}" title="${t[0]}"></button>`).join('')}</div></div>
     <button class="btn wide">Сохранить</button>
     <div class="sec"><h2>Мои данные</h2></div>
-    <p class="small muted" style="margin-bottom:12px">Записи хранятся только на этом устройстве. Сохрани копию, чтобы перенести их на другой телефон или не потерять.</p>
+    ${cloudOn ? `<div id="acct" style="margin-bottom:18px">${accountBlock()}</div>` : ''}
+    <p class="small muted" style="margin-bottom:12px">${cloudOn ? 'Копия в файле — на всякий случай или чтобы перенести записи без аккаунта.' : 'Записи хранятся только на этом устройстве. Сохрани копию, чтобы перенести их на другой телефон или не потерять.'}</p>
     <div class="actions"><button type="button" class="btn soft grow" data-action="export">Сохранить копию</button><button type="button" class="btn soft grow" data-action="import">Загрузить копию</button></div>
     <input type="file" id="importfile" accept="application/json,.json" hidden>
+    <div class="sec"><h2>Перенести библиотеку</h2></div>
+    <p class="small muted" style="margin-bottom:12px">Выгрузи свои книги из Goodreads или StoryGraph в файл CSV и загрузи его сюда. Книги добавятся к тем, что уже есть; повторы пропущу.</p>
+    <button type="button" class="btn soft wide" data-action="import-csv">Загрузить файл CSV</button>
+    <input type="file" id="csvfile" accept=".csv,text/csv,text/plain" hidden>
+    <div class="sec"><h2>Напоминание</h2></div>
+    <p class="small muted" style="margin-bottom:12px">Добавлю в календарь телефона ежедневное событие «Время почитать» — календарь сам напомнит в нужный час, даже без интернета.</p>
+    <div class="actions"><input class="in" id="remindtime" type="time" value="${esc(S.profile.remind || '21:00')}" style="flex:1" aria-label="Время напоминания"><button type="button" class="btn soft" data-action="remind">В календарь</button></div>
     <p class="small muted" style="margin-top:18px">Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p></form>`);
 }
 
@@ -495,6 +505,144 @@ function levelSheet(l) {
     <p class="eyebrow">новый уровень</p><h2 style="font-size:26px;margin:4px 0 8px">«${XP_NAMES[l]}»</h2>
     <p class="muted" style="margin-bottom:18px">У тебя ${S.game.coins} ${SP} — загляни в лавку и добавь уюта в комнату.</p>
     <div class="actions"><button class="btn soft grow" data-action="shop">В лавку</button><button class="btn grow" data-action="close-sheet">Дальше</button></div></div>`);
+}
+
+/* ================= data in/out ================= */
+function clean(d) { // anything from a file or the server -> safe state
+  const sid = x => String(x ?? '').replace(/[^\w-]/g, '') || uid(), num = x => Math.max(0, Number(x) || 0);
+  const del = {}; Object.entries(d.deleted && typeof d.deleted === 'object' ? d.deleted : {}).forEach(([k, v]) => { del[sid(k)] = num(v); });
+  const st = { ...blank(), profile: { ...blank().profile, ...d.profile, onboarded: true },
+    books: d.books.filter(b => b && typeof b === 'object').map(b => ({ ...b, title: String(b.title ?? ''), cover: okCover(b.cover) ? b.cover : '', id: sid(b.id), pages: num(b.pages), page: num(b.page), color: num(b.color), rating: num(b.rating), status: ['want', 'reading', 'done'].includes(b.status) ? b.status : 'want' })),
+    entries: d.entries.filter(e => e && TYPES[e.type]).map(e => ({ ...e, text: String(e.text ?? ''), id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now() })),
+    sessions: (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({ ...x, id: sid(x.id), pages: num(x.pages), date: String(x.date) })),
+    deleted: del, updatedAt: num(d.updatedAt) };
+  st.profile.name = String(st.profile.name ?? '').slice(0, 30);
+  st.profile.goal = Math.max(1, Math.min(1000, num(st.profile.goal) || 20));
+  st.profile.remind = /^\d\d:\d\d$/.test(st.profile.remind) ? st.profile.remind : '';
+  if (!THEMES[st.profile.theme]) st.profile.theme = 'peach';
+  return st;
+}
+function adopt(d) { S = clean(d); initGame(d.game); if (bookId && !bookOf(bookId)) bookId = null; }
+function merge(a, b) { // two copies of the room -> one; newer item wins, deleted stays deleted
+  const del = { ...(b.deleted || {}), ...(a.deleted || {}) }, ts = x => x.updatedAt || x.at || x.createdAt || 0;
+  const mix = (x, y) => { const m = new Map(); [...(y || []), ...(x || [])].forEach(i => { const o = m.get(i.id); if (!del[i.id] && (!o || ts(i) >= ts(o))) m.set(i.id, i); }); return [...m.values()]; };
+  const ga = a.game || {}, gb = b.game || {}, newer = (a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b;
+  return { ...newer, books: mix(a.books, b.books), entries: mix(a.entries, b.entries), sessions: mix(a.sessions, b.sessions), deleted: del, game: (ga.xp || 0) >= (gb.xp || 0) ? ga : gb, updatedAt: Date.now() };
+}
+function parseCSV(t) {
+  t = t.replace(/^\uFEFF/, ''); const first = t.split(/\r?\n/, 1)[0], cnt = c => first.split(c).length;
+  const sep = cnt('\t') > cnt(',') && cnt('\t') > cnt(';') ? '\t' : cnt(';') > cnt(',') ? ';' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+function importCSV(text) {
+  const rows = parseCSV(text).filter(r => r.some(c => c.trim())); if (rows.length < 2) return null;
+  const head = rows[0].map(h => h.trim().toLowerCase()), col = (...n) => head.findIndex(h => n.includes(h));
+  const c = { title: col('title', 'book title', 'название', 'книга'), author: col('author', 'authors', 'автор', 'авторы'), pages: col('number of pages', 'pages', 'страниц', 'количество страниц'),
+    rating: col('my rating', 'star rating', 'rating', 'оценка', 'моя оценка'), status: col('exclusive shelf', 'read status', 'status', 'статус', 'полка'),
+    date: col('date read', 'last date read', 'дата прочтения'), review: col('my review', 'review', 'рецензия', 'отзыв') };
+  if (c.title < 0) return null;
+  const key = (t, a) => (t + '|' + a).toLowerCase().replace(/\s+/g, ' '), have = new Set(S.books.map(b => key(b.title, b.author || '')));
+  let add = 0, skip = 0, order = Math.max(0, ...S.books.map(x => x.order || 0));
+  rows.slice(1).forEach(r => {
+    const g = i => i >= 0 ? String(r[i] ?? '').trim() : '', title = g(c.title).slice(0, 300), author = g(c.author).slice(0, 200); if (!title) return;
+    if (have.has(key(title, author))) { skip++; return; }
+    have.add(key(title, author));
+    const sv = g(c.status).toLowerCase(), when = Date.parse(g(c.date).replace(/\//g, '-')) || 0;
+    const status = /to-read|want|tbr|хочу|план/.test(sv) ? 'want' : /current|читаю/.test(sv) ? 'reading' : /^read$|прочит|finished/.test(sv) || (!sv && when) ? 'done' : 'want';
+    const pages = Math.min(20000, Math.max(0, Math.round(Number(g(c.pages)) || 0))), now = Date.now();
+    S.books.push({ id: uid(), createdAt: now, updatedAt: when || now, title, author, pages, page: status === 'done' ? pages : 0, status, deadline: '', cover: '', color: (S.books.length) % 6, order: ++order,
+      rating: Math.min(5, Math.max(0, Math.round(Number(g(c.rating).replace(',', '.')) || 0))), takeaway: g(c.review).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').slice(0, 3000),
+      ...(status === 'done' ? { finishedAt: when || now, rewarded: true } : {}), imported: true });
+    add++;
+  });
+  return { add, skip };
+}
+
+/* ================= account & sync (Supabase) ================= */
+const CFG = window.CHITALNYA || {}, SB = String(CFG.supabaseUrl || '').trim().replace(/\/+$/, ''), SBK = String(CFG.supabaseKey || '').trim();
+const cloudOn = /^https:\/\/[\w.-]+$/.test(SB) && !!SBK;
+const AKEY = 'chitalnya.auth';
+let auth = null, otpEmail = '', syncT, syncing = false, syncErr = '', refreshing = null;
+try { auth = JSON.parse(localStorage.getItem(AKEY) || 'null'); if (!auth || !auth.refresh || !auth.uid) auth = null; } catch (e) { auth = null; }
+if (!cloudOn) auth = null;
+const saveAuth = () => { try { auth ? localStorage.setItem(AKEY, JSON.stringify(auth)) : localStorage.removeItem(AKEY); } catch (e) { /* ignore */ } };
+async function sb(path, opt = {}, authed = true) {
+  if (authed) await fresh();
+  const r = await fetch(SB + path, { ...opt, headers: { apikey: SBK, 'Content-Type': 'application/json', ...(authed ? { Authorization: 'Bearer ' + auth.access } : {}), ...opt.headers } });
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { /* not json */ }
+  if (!r.ok) { const er = new Error((j && (j.msg || j.message || j.error_description)) || 'HTTP ' + r.status); er.status = r.status; throw er; }
+  return j;
+}
+function setSession(j) {
+  if (!j || !j.access_token || !j.refresh_token) throw new Error('нет сессии');
+  const u = j.user || {};
+  auth = { rev: 0, dirty: true, ...(auth || {}), access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000, uid: u.id || (auth && auth.uid), email: u.email || (auth && auth.email) || '' };
+  saveAuth();
+}
+function fresh() {
+  if (!auth) return Promise.reject(new Error('нужно войти'));
+  if (auth.exp - Date.now() > 60000) return Promise.resolve();
+  return refreshing || (refreshing = sb('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: auth.refresh }) }, false)
+    .then(setSession, e => { if (e.status === 400 || e.status === 401) { auth = null; saveAuth(); } throw e; }).finally(() => { refreshing = null; }));
+}
+const authErr = e => e.status === 429 ? 'Слишком часто — попробуй через пару минут' : e.status === 403 || e.status === 401 || e.status === 400 ? 'Код не подошёл или устарел' : !navigator.onLine ? 'Нет интернета' : 'Не получилось: ' + e.message;
+function touch() { if (!auth) return; if (!auth.dirty) { auth.dirty = true; saveAuth(); } clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
+async function sync() {
+  if (!cloudOn || !auth || syncing) return;
+  if (!navigator.onLine) { syncErr = 'нет интернета'; return; }
+  syncing = true; clearTimeout(syncT);
+  try {
+    const rows = await sb(`/rest/v1/rooms?select=data,updated_at&user_id=eq.${encodeURIComponent(auth.uid)}`), remote = rows && rows[0];
+    const rrev = remote ? Date.parse(remote.updated_at) || 1 : 0, rd = remote && remote.data;
+    if (rd && Array.isArray(rd.books) && Array.isArray(rd.entries) && rrev !== auth.rev) {
+      const empty = !S.books.length && !S.entries.length && !S.sessions.length;
+      if (empty || (auth.rev && !auth.dirty)) { adopt(rd); auth.dirty = false; } else { adopt(merge(S, rd)); auth.dirty = true; }
+      auth.rev = rrev; store(); saveAuth();
+      if (!root.classList.contains('open') || !S.profile.onboarded) render();
+    }
+    if (auth.dirty || !remote) {
+      const at = S.updatedAt, now = new Date();
+      await sb('/rest/v1/rooms?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: auth.uid, data: S, updated_at: now.toISOString() }) });
+      auth.rev = now.getTime(); auth.dirty = S.updatedAt !== at; auth.at = Date.now(); saveAuth();
+      if (auth.dirty) touch();
+    } else { auth.at = Date.now(); saveAuth(); }
+    syncErr = '';
+  } catch (e) { syncErr = !auth ? 'нужно войти заново' : e.message; }
+  finally { syncing = false; }
+}
+function accountBlock() {
+  if (auth) return `<p class="small muted" style="margin-bottom:12px">Ты в аккаунте <b>${esc(auth.email)}</b>. ${syncErr ? 'Синхронизация не прошла: ' + esc(syncErr) + '.' : auth.at ? 'Записи сохранены в облаке ' + new Date(auth.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + '.' : 'Записи синхронизируются.'}</p>
+    <div class="actions"><button type="button" class="btn soft grow" data-action="sync-now">Синхронизировать</button><button type="button" class="btn soft grow" data-action="auth-out">Выйти</button></div>`;
+  if (otpEmail) return `<p class="small muted" style="margin-bottom:12px">Отправила письмо на <b>${esc(otpEmail)}</b>. Введи код из него — или просто открой ссылку из письма на этом устройстве.</p>
+    <div class="actions"><input class="in" id="authcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Код из письма" style="flex:1"><button type="button" class="btn" data-action="auth-verify">Войти</button></div>
+    <button type="button" class="btn soft sm" data-action="auth-back" style="margin-top:10px">Другая почта</button>`;
+  return `<p class="small muted" style="margin-bottom:12px">Войди по почте — и записи будут на всех твоих устройствах и не потеряются. Пароль не нужен: пришлю код.</p>
+    <div class="actions"><input class="in" id="authmail" type="email" inputmode="email" autocomplete="email" placeholder="Твоя почта" style="flex:1"><button type="button" class="btn" data-action="auth-send">Получить код</button></div>`;
+}
+function drawAcct() { const a = $('#acct'); if (a) a.innerHTML = accountBlock(); }
+async function startCloud() {
+  if (!cloudOn) return;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('access_token') && h.get('refresh_token')) { // came back from the link in the e-mail
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      auth = { rev: 0, dirty: true, access: h.get('access_token'), refresh: h.get('refresh_token'), exp: Date.now() + (Number(h.get('expires_in')) || 3600) * 1000, uid: 'x', email: '' };
+      const u = await sb('/auth/v1/user'); auth.uid = u.id; auth.email = u.email || ''; saveAuth(); toast('Ты в аккаунте — записи синхронизируются');
+    } catch (e) { auth = null; saveAuth(); toast('Не получилось войти по ссылке'); }
+  } else if (h.get('error_description')) { history.replaceState(null, '', location.pathname + location.search); toast('Ссылка из письма устарела — запроси новую'); }
+  if (auth) sync();
+  document.addEventListener('visibilitychange', () => { if (auth && (document.visibilityState === 'visible' || auth.dirty)) sync(); });
+  window.addEventListener('online', () => { if (auth) sync(); });
 }
 
 /* ================= actions ================= */
@@ -559,13 +707,13 @@ const A = {
   'shelf-tab': d => { shelfTab = d.tab; render(); },
   'j-filter': d => { jFilter = d.f; render(); },
   recall: () => { const pool = S.entries.filter(e => !e.pinned && e.id !== recallId); if (pool.length) recallId = pool[Math.floor(Math.random() * pool.length)].id; render(); },
-  'toggle-pin': d => { const e = S.entries.find(x => x.id === d.id); e.pinned = !e.pinned; if (e.pinned) e.pinnedAt = Date.now(); save(); render(); toast(e.pinned ? 'Прикреплено на доску' : 'Снято с доски'); },
-  'toggle-done': d => { const e = S.entries.find(x => x.id === d.id); e.done = !e.done; if (e.done) { e.doneAt = Date.now(); if (!e.rewarded) { e.rewarded = true; award(15); } cheer('Сделано — книга прочитана не зря'); } else { save(); render(); } },
-  'del-entry': d => { if (!confirm('Удалить эту запись?')) return; S.entries = S.entries.filter(x => x.id !== d.id); save(); closeSheet(); render(); },
+  'toggle-pin': d => { const e = S.entries.find(x => x.id === d.id); e.pinned = !e.pinned; e.updatedAt = Date.now(); if (e.pinned) e.pinnedAt = Date.now(); save(); render(); toast(e.pinned ? 'Прикреплено на доску' : 'Снято с доски'); },
+  'toggle-done': d => { const e = S.entries.find(x => x.id === d.id); e.done = !e.done; e.updatedAt = Date.now(); if (e.done) { e.doneAt = Date.now(); if (!e.rewarded) { e.rewarded = true; award(15); } cheer('Сделано — книга прочитана не зря'); } else { save(); render(); } },
+  'del-entry': d => { if (!confirm('Удалить эту запись?')) return; S.entries = S.entries.filter(x => x.id !== d.id); S.deleted[d.id] = Date.now(); save(); closeSheet(); render(); },
   'del-book': d => {
     const b = bookOf(d.id); if (!b || !confirm(`Удалить «${b.title}»? Записи из неё останутся в находках.`)) return;
     S.entries.forEach(e => { if (e.bookId === b.id) { e.bookId = ''; e.src = b.title; } });
-    S.books = S.books.filter(x => x.id !== b.id); S.sessions.forEach(s => { if (s.bookId === b.id) s.bookId = ''; });
+    S.books = S.books.filter(x => x.id !== b.id); S.deleted[b.id] = Date.now(); S.sessions.forEach(s => { if (s.bookId === b.id) s.bookId = ''; });
     bookId = null; save(); closeSheet(); render(true);
   },
   'set-status': d => setStatus(bookOf(bookId), d.status),
@@ -587,6 +735,42 @@ const A = {
     a.download = `chitalnya-${dkey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
   import: () => $('#importfile').click(),
+  'import-csv': () => $('#csvfile').click(),
+  remind: () => {
+    const m = /^(\d\d):(\d\d)$/.exec($('#remindtime').value); if (!m) return toast('Выбери время');
+    S.profile.remind = m[0]; save();
+    const d = new Date(), z = n => String(n).padStart(2, '0'), day = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}`;
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chitalnya//RU', 'BEGIN:VEVENT', 'UID:reading-reminder@chitalnya.online',
+      `DTSTAMP:${d.toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${day}T${m[1]}${m[2]}00`, 'DURATION:PT20M', 'RRULE:FREQ=DAILY',
+      'SUMMARY:Время почитать', `DESCRIPTION:${S.profile.goal} стр. сегодня — и комната станет уютнее. ${location.origin}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Время почитать', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'chitalnya.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Открой файл — календарь предложит добавить напоминание');
+  },
+  login: () => sheet(`<h2>Вход</h2><div id="acct">${accountBlock()}</div>`),
+  'auth-send': async (d, el) => {
+    const email = $('#authmail').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Проверь адрес почты');
+    el.disabled = true;
+    try {
+      await sb('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false);
+      otpEmail = email; drawAcct(); toast('Письмо отправлено');
+    } catch (e) { el.disabled = false; toast(authErr(e)); }
+  },
+  'auth-back': () => { otpEmail = ''; drawAcct(); },
+  'auth-verify': async (d, el) => {
+    const token = $('#authcode').value.replace(/\s/g, ''); if (!/^\d{6,10}$/.test(token)) return toast('Введи код из письма');
+    el.disabled = true;
+    try {
+      setSession(await sb('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email: otpEmail, token }) }, false));
+      otpEmail = ''; await sync(); if (!S.profile.onboarded) closeSheet(); else drawAcct(); toast('Ты в аккаунте — записи синхронизируются');
+    } catch (e) { el.disabled = false; toast(authErr(e)); }
+  },
+  'auth-out': () => {
+    if (!confirm('Выйти из аккаунта? Записи останутся на этом устройстве, но перестанут синхронизироваться.')) return;
+    sb('/auth/v1/logout', { method: 'POST' }).catch(() => {}).finally(() => { auth = null; saveAuth(); drawAcct(); });
+  },
+  'sync-now': async () => { await sync(); drawAcct(); toast(syncErr ? 'Не получилось: ' + syncErr : 'Всё синхронизировано'); },
 };
 
 const FORMS = {
@@ -651,18 +835,16 @@ document.addEventListener('change', ev => {
         const d = JSON.parse(r.result);
         if (!Array.isArray(d.books) || !Array.isArray(d.entries)) throw 0;
         if (!confirm('Заменить всё, что есть сейчас, данными из копии?')) return;
-        const sid = x => String(x ?? '').replace(/[^\w-]/g, '') || uid(), num = x => Math.max(0, Number(x) || 0);
-        S = { ...blank(), profile: { ...blank().profile, ...d.profile, onboarded: true },
-          books: d.books.map(b => ({ ...b, cover: okCover(b.cover) ? b.cover : '', id: sid(b.id), pages: num(b.pages), page: num(b.page), color: num(b.color), rating: num(b.rating), status: ['want', 'reading', 'done'].includes(b.status) ? b.status : 'want' })),
-          entries: d.entries.filter(e => TYPES[e.type]).map(e => ({ ...e, id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now() })),
-          sessions: (Array.isArray(d.sessions) ? d.sessions : []).map(s => ({ ...s, pages: num(s.pages), date: String(s.date) })) };
-        S.profile.goal = Math.max(1, num(S.profile.goal) || 20);
-        initGame(d.game);
-        if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
+        adopt(d);
         save(); closeSheet(); bookId = null; render(true); toast('Копия загружена');
       } catch (e) { toast('Это не похоже на копию «Читальни»'); }
     };
     r.readAsText(t.files[0]);
+  }
+  if (t.id === 'csvfile' && t.files[0]) {
+    const r = new FileReader();
+    r.onload = () => { const n = importCSV(String(r.result)); if (!n) return toast('Не нашла в файле столбец с названиями книг'); closeSheet(); view = 'shelf'; bookId = null; cheer(`Добавлено: ${n.add} ${plural(n.add, BK)}${n.skip ? `, уже были: ${n.skip}` : ''}`); };
+    r.readAsText(t.files[0]); t.value = '';
   }
 });
 
@@ -671,5 +853,6 @@ document.addEventListener('error', ev => { const t = ev.target; if (!t || t.tagN
 if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
 initGame(S.game);
 render(true);
+startCloud();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
