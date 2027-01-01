@@ -1,7 +1,9 @@
 {
   "name": "Читальня",
   "short_name": "Читальня",
-  "description": "Уютная комната для чтения: цитаты, заметки, полка и планер.",
+  "description": "Уютная игра про чтение: трекер книг, цитаты и заметки, таймер, повторение и итоги года.",
+  "categories": ["books", "education", "lifestyle", "productivity"],
+  "id": "./",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
@@ -9,6 +11,12 @@
   "orientation": "portrait",
   "background_color": "#FBF4EE",
   "theme_color": "#FBF4EE",
+  "shortcuts": [
+    { "name": "Новая цитата", "url": "./?do=quote", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Отметить чтение", "url": "./?do=log", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Читать с таймером", "url": "./?do=timer", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },

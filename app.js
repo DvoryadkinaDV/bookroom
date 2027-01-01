@@ -9,7 +9,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const dkey = (d = new Date()) => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 const plural = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? f[2] : b > 1 && b < 5 ? f[1] : b === 1 ? f[0] : f[2]; };
 const PG = ['страница', 'страницы', 'страниц'], DAYS = ['день', 'дня', 'дней'], BK = ['книга', 'книги', 'книг'];
+const FIND = ['находку', 'находки', 'находок'], BKA = ['книгу', 'книги', 'книг'], DAY = 864e5;
 const pg = n => `${n} ${plural(n, PG)}`;
+const dur = m => m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ''}`;
 const fmtDate = (d, o = { day: 'numeric', month: 'long' }) => new Date(d).toLocaleDateString('ru-RU', o);
 
 const TYPES = {
@@ -20,7 +22,7 @@ const TYPES = {
 const BOOK_COLORS = [['#F7CDBB', '#EDB39C'], ['#F3C3CE', '#E6A5B5'], ['#D6CBEF', '#BFB0E2'], ['#C7DEC5', '#A9C9A7'], ['#F5E3A6', '#E8CF7F'], ['#C5DDED', '#A5C7DE']];
 const LEVELS = [0, 30, 100, 250, 500, 900, 1500];
 const LEVEL_NAMES = ['Семечко', 'Росток', 'Побег', 'Кустик', 'Деревце', 'Бутон', 'Цветение'];
-const THEMES = { peach: ['Персик', '#F8D5DC', '#FBF4EE'], lavender: ['Лаванда', '#E3DBF4', '#F7F4FC'], sage: ['Шалфей', '#D7E7D5', '#F5F8F2'] };
+const THEMES = { peach: ['Персик', '#F8D5DC', '#FBF4EE'], lavender: ['Лаванда', '#E3DBF4', '#F7F4FC'], sage: ['Шалфей', '#D7E7D5', '#F5F8F2'], night: ['Ночь', '#4A3A52', '#1F1B24'] };
 
 const SP = '✦';
 const XP_LEVELS = [0, 40, 120, 250, 450, 700, 1000, 1400, 1900, 2500, 3200];
@@ -40,10 +42,11 @@ const I = {
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   up: svg('<path d="M6 15l6-6 6 6"/>'),
   down: svg('<path d="M6 9l6 6 6-6"/>'),
+  clock: svg('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/>'),
 };
 
 /* ================= state ================= */
-const blank = () => ({ v: 1, profile: { name: '', theme: 'peach', goal: 20, onboarded: false }, books: [], entries: [], sessions: [], deleted: {}, updatedAt: 0 });
+const blank = () => ({ v: 1, profile: { name: '', theme: 'peach', goal: 20, yearGoal: 12, onboarded: false }, books: [], entries: [], sessions: [], deleted: {}, updatedAt: 0 });
 let S = blank();
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -60,8 +63,13 @@ const pagesOn = k => S.sessions.reduce((n, s) => n + (s.date === k ? s.pages : 0
 const totalPages = () => S.sessions.reduce((n, s) => n + s.pages, 0);
 const levelOf = p => { let l = 0; LEVELS.forEach((t, i) => { if (p >= t) l = i; }); return l; };
 const pct = b => b.pages ? Math.min(100, Math.round((b.page || 0) / b.pages * 100)) : 0;
+const readDays = () => new Set(S.sessions.filter(s => s.pages > 0).map(s => s.date).concat((S.game && S.game.frozen) || []));
+const runOf = days => { let best = 0, cur = 0, prev = 0; [...days].sort().forEach(k => { const t = Date.parse(k + 'T12:00:00'); cur = prev && Math.round((t - prev) / DAY) === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = t; }); return best; };
+const bestStreak = () => runOf(readDays());
+const minutes = () => S.sessions.reduce((n, s) => n + (s.min || 0), 0);
+function speed() { let p = 0, m = 0; S.sessions.forEach(s => { if (s.min >= 2 && s.pages > 0) { p += s.pages; m += s.min; } }); return m >= 10 ? p / m * 60 : 0; } // pages per hour
 function streak() {
-  const days = new Set(S.sessions.filter(s => s.pages > 0).map(s => s.date));
+  const days = readDays();
   const d = new Date(); let n = 0;
   if (!days.has(dkey(d))) d.setDate(d.getDate() - 1);
   while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); }
@@ -74,11 +82,20 @@ function initGame(g) {
   const ok = g && typeof g === 'object', n = x => Math.max(0, Math.round(Number(x) || 0));
   const ids = a => (Array.isArray(a) ? a : []).filter((id, i, arr) => ITEMS.some(it => it.id === id) && arr.indexOf(id) === i);
   const seed = totalPages() + S.entries.length * 5 + S.books.filter(b => b.status === 'done').length * 50;
-  S.game = ok ? { xp: n(g.xp), coins: n(g.coins), owned: ids(g.owned), hidden: ids(g.hidden), badges: {}, q: { date: String((g.q && g.q.date) || ''), claimed: {} } }
-    : { xp: seed, coins: seed, owned: [], hidden: [], badges: {}, q: { date: '', claimed: {} } };
+  const fz = a => (Array.isArray(a) ? a : []).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).slice(-90);
+  S.game = ok ? { xp: n(g.xp), coins: n(g.coins), owned: ids(g.owned), hidden: ids(g.hidden), freeze: Math.min(2, n(g.freeze)), frozen: fz(g.frozen), badges: {}, q: { date: String((g.q && g.q.date) || ''), claimed: {} } }
+    : { xp: seed, coins: seed, owned: [], hidden: [], freeze: 0, frozen: [], badges: {}, q: { date: '', claimed: {} } };
   if (!ok) return;
   BADGES.forEach(b => { if (g.badges && g.badges[b[0]]) S.game.badges[b[0]] = n(g.badges[b[0]]) || 1; });
-  ['read', 'save', 'act', 'note', 'pin'].forEach(k => { if (g.q && g.q.claimed && g.q.claimed[k]) S.game.q.claimed[k] = true; });
+  ['read', 'save', 'act', 'note', 'pin', 'rev'].forEach(k => { if (g.q && g.q.claimed && g.q.claimed[k]) S.game.q.claimed[k] = true; });
+}
+function guard() { // an «оберег» covers missed days, so one busy evening doesn't burn the streak
+  const g = S.game; if (!g || !g.freeze) return;
+  const days = readDays(), d = new Date(), miss = []; d.setDate(d.getDate() - 1);
+  while (!days.has(dkey(d)) && miss.length < 3) { miss.push(dkey(d)); d.setDate(d.getDate() - 1); }
+  if (!miss.length || miss.length > g.freeze || !days.has(dkey(d))) return;
+  g.freeze -= miss.length; g.frozen = g.frozen.concat(miss).slice(-90); save(); render();
+  setTimeout(() => toast('Оберег сохранил твою серию'), 600);
 }
 let pend = { gain: 0, level: -1, badges: [] };
 function award(n) { const b = xpLvl(S.game.xp); S.game.xp += n; S.game.coins += n; pend.gain += n; const a = xpLvl(S.game.xp); if (a > b) pend.level = a; }
@@ -98,12 +115,13 @@ function quests() {
     { id: 'act', title: 'Сделай одно дело из «Применю»', cur: cnt(e => e.type === 'action' && e.done && today(e.doneAt)), max: 1, reward: 15 },
     { id: 'note', title: 'Запиши мысль своими словами', cur: cnt(e => e.type === 'note' && today(e.createdAt)), max: 1, reward: 10 },
     { id: 'pin', title: 'Приклей что-нибудь на доску', cur: cnt(e => e.pinned && today(e.pinnedAt)), max: 1, reward: 10 },
+    { id: 'rev', title: 'Освежи в памяти старую находку', cur: cnt(e => e.rv && today(e.rv.at)), max: 1, reward: 10 },
   ];
   const day = Math.floor(new Date(k + 'T12:00:00').getTime() / 864e5);
   const list = [
     { id: 'read', title: `Прочитай сегодня ${goal} стр.`, cur: pagesOn(k), max: goal, reward: 15 },
     { id: 'save', title: 'Сохрани цитату из книги', cur: cnt(e => e.type === 'quote' && today(e.createdAt)), max: 1, reward: 10 },
-    pool[day % 3],
+    pool[day % 4].id === 'rev' && !S.entries.some(e => Date.now() - e.createdAt > DAY) ? pool[1] : pool[day % 4],
   ];
   const cl = S.game.q.date === k ? S.game.q.claimed : {};
   return list.map(q => ({ ...q, cur: Math.min(q.cur, q.max), done: q.cur >= q.max, claimed: !!cl[q.id] }));
@@ -157,6 +175,9 @@ const BADGES = [
   ['b5', 'Пять книг', 'дочитать 5 книг', () => doneBooks() >= 5],
   ['a3', 'Слово и дело', 'сделать 3 дела «Применю»', () => S.entries.filter(e => e.type === 'action' && e.done).length >= 3],
   ['d5', 'Уютная комната', 'купить 5 предметов', () => S.game.owned.length >= 5],
+  ['b12', 'Дюжина', 'дочитать 12 книг', () => doneBooks() >= 12],
+  ['r10', 'Крепкая память', 'повторить находки 10 раз', () => S.entries.reduce((n, e) => n + ((e.rv && e.rv.c) || 0), 0) >= 10],
+  ['t5', 'Пять часов с книгой', 'читать 5 часов с таймером', () => minutes() >= 300],
 ];
 function roomSVG() {
   const it = id => S.game.owned.includes(id) && !S.game.hidden.includes(id) ? ITEMS.find(x => x.id === id).draw() : '';
@@ -228,16 +249,18 @@ const stars = (n, small) => small
 
 function paceText(b) {
   if (!b.pages) return 'Укажи число страниц, чтобы видеть план';
-  const rem = Math.max(0, b.pages - (b.page || 0));
+  const rem = Math.max(0, b.pages - (b.page || 0)), sp = speed(), eta = sp && rem ? ` · ещё примерно ${dur(Math.max(1, Math.round(rem / sp * 60)))} чтения` : '';
   if (b.deadline) {
     const left = Math.ceil((new Date(b.deadline + 'T23:59:59') - new Date()) / 864e5);
     if (left < 1) return `Срок ${fmtDate(b.deadline)} прошёл · осталось ${pg(rem)}`;
     const p = Math.ceil(rem / left);
-    return `По ${pg(p)} в день — и к ${fmtDate(b.deadline)} книга закончится`;
+    return `По ${pg(p)} в день — и к ${fmtDate(b.deadline)} книга закончится${eta}`;
   }
   const goal = S.profile.goal || 20, d = Math.ceil(rem / goal), fin = new Date(); fin.setDate(fin.getDate() + d - 1);
-  return `Осталось ${pg(rem)} · в твоём темпе это ${d} ${plural(d, DAYS)}, до ${fmtDate(fin)}`;
+  return `Осталось ${pg(rem)} · в твоём темпе это ${d} ${plural(d, DAYS)}, до ${fmtDate(fin)}${eta}`;
 }
+const RV = [1, 3, 7, 16, 35, 80, 180]; // days until a find comes back
+const dueList = () => { const now = Date.now(); return S.entries.filter(e => !(e.type === 'action' && e.done) && (e.rv ? e.rv.due <= now : now - e.createdAt > DAY * .8)).sort((a, b) => ((a.rv && a.rv.due) || a.createdAt) - ((b.rv && b.rv.due) || b.createdAt)).slice(0, 5); };
 
 /* ================= views ================= */
 function viewWelcome() {
@@ -248,10 +271,12 @@ function viewWelcome() {
     <p class="muted">Читай, собирай цитаты и мысли, выполняй задания дня — и обставляй свою комнату. Каждая страница приносит искры.</p>
     <form data-form="welcome">
       <input class="in" name="name" value="${esc(S.profile.name)}" placeholder="Как тебя зовут?" autocomplete="given-name" maxlength="30">
+      <p class="small muted" style="margin-top:4px">Сколько страниц в день хочется читать?</p>
+      <div class="seg" style="margin:0">${[10, 20, 30, 50].map(g => `<label><input type="radio" name="goal" value="${g}" ${g === 20 ? 'checked' : ''}>${g}</label>`).join('')}</div>
       <button class="btn wide">Войти в комнату</button>
     </form>
     ${cloudOn && !TG ? `<button class="btn soft sm" data-action="login" style="margin-bottom:14px">У меня уже есть аккаунт</button>` : ''}
-    <p class="small muted">${TG ? 'Записи сохраняются в твоём Telegram и будут на всех твоих устройствах.' : 'Работает без интернета. ' + (cloudOn ? 'С аккаунтом записи будут на всех твоих устройствах.' : 'Всё хранится на этом устройстве.')}</p>
+    <p class="small muted">${TG ? 'Записи сохраняются в твоём Telegram и будут на всех твоих устройствах.' : 'Работает без интернета. ' + (cloudOn ? 'С аккаунтом записи будут на всех твоих устройствах.' : 'Всё хранится на этом устройстве.')} <a class="link" href="about.html" target="_blank" rel="noopener">Что умеет «Читальня»</a></p>
   </section>`;
 }
 
@@ -265,6 +290,7 @@ function viewRoom() {
   const pool = S.entries.filter(e => !e.pinned);
   let recall = pool.find(e => e.id === recallId);
   if (!recall && pool.length) { recall = pool[Math.floor(Math.random() * pool.length)]; recallId = recall.id; }
+  const due = dueList();
 
   return `<header class="head">
       <div><p class="eyebrow">${fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -282,15 +308,19 @@ function viewRoom() {
     <div class="sec"><h2>Задания дня</h2></div>
     <div class="card" style="padding:6px 16px">${quests().map(q => `<div class="quest ${q.claimed ? 'got' : ''}"><div class="grow"><p>${q.title}</p><div class="bar"><i style="width:${q.cur / q.max * 100}%"></i></div></div>${q.claimed ? `<span class="ok">${I.check}</span>` : q.done ? `<button class="btn sm" data-action="claim" data-id="${q.id}">Забрать +${q.reward} ${SP}</button>` : `<span class="small muted">${q.cur}/${q.max} · ${q.reward} ${SP}</span>`}</div>`).join('')}</div>
 
-    <div class="sec"><h2>Сейчас читаю</h2>${reading.length ? `<a href="#" data-action="log">Отметить чтение</a>` : ''}</div>
+    <div class="sec"><h2>Сейчас читаю</h2></div>
     ${reading.length ? `<div class="card">${reading.map(b => `<div class="now" data-action="open-book" data-id="${b.id}" role="button" tabindex="0">${cover(b, 'mini')}
-        <div class="grow"><h3>${esc(b.title)}</h3><p class="small muted" style="margin:2px 0 9px">${b.pages ? `стр. ${b.page || 0} из ${b.pages} · ${pct(b)}%` : `стр. ${b.page || 0}`}</p><div class="bar"><i style="width:${pct(b)}%"></i></div></div></div>`).join('')}</div>`
+        <div class="grow"><h3>${esc(b.title)}</h3><p class="small muted" style="margin:2px 0 9px">${b.pages ? `стр. ${b.page || 0} из ${b.pages} · ${pct(b)}%` : `стр. ${b.page || 0}`}</p><div class="bar"><i style="width:${pct(b)}%"></i></div></div></div>`).join('')}
+        <div class="actions" style="margin-top:14px"><button class="btn soft sm grow" data-action="timer-start">${I.clock}С таймером</button><button class="btn sm grow" data-action="log">Отметить чтение</button></div></div>`
       : `<div class="empty"><p>На столе пока пусто. Какую книгу читаешь?</p><button class="btn soft" data-action="add-book" data-status="reading">Добавить книгу</button></div>`}
 
     <div class="sec"><h2>Доска</h2><a href="#" data-action="add-entry" data-type="quote" data-pin="1">Приклеить</a></div>
     <section class="board">${pinned.length ? pinned.map(e => entryCard(e, true)).join('') : `<p class="hint">Здесь будут висеть цитаты и заметки, которые хочется видеть каждый день.</p>`}</section>
 
-    ${recall ? `<div class="sec"><h2>Вспомнить</h2><a href="#" data-action="recall">Другую</a></div>${entryCard(recall)}` : ''}`;
+    ${due.length ? `<div class="sec"><h2>Повторение</h2></div><div class="card"><p style="font-weight:650;margin-bottom:4px">Пора освежить ${due.length} ${plural(due.length, FIND)}</p>
+        <p class="small muted" style="margin-bottom:14px">Прочитанное забывается за пару недель. Минута повторения — и мысль остаётся с тобой.</p>
+        <button class="btn wide" data-action="review">Повторить</button></div>`
+      : recall ? `<div class="sec"><h2>Вспомнить</h2><a href="#" data-action="recall">Другую</a></div>${entryCard(recall)}` : ''}`;
 }
 
 function viewShelf() {
@@ -309,6 +339,7 @@ function viewBook() {
   const b = bookOf(bookId); if (!b) { bookId = null; return viewShelf(); }
   const list = S.entries.filter(e => e.bookId === b.id).sort((a, c) => c.createdAt - a.createdAt);
   const st = { want: 'Хочу', reading: 'Читаю', done: 'Прочитано' };
+  const bm = S.sessions.reduce((n, s) => n + (s.bookId === b.id ? s.min || 0 : 0), 0);
   return `<header class="head"><button class="icon-btn" data-action="back" aria-label="Назад">${I.back}</button>
       <button class="icon-btn" data-action="edit-book" data-id="${b.id}" aria-label="Изменить книгу">${I.edit}</button></header>
     <div class="bookhead">${cover(b, 'big')}<div class="grow"><h1>${esc(b.title)}</h1><p class="muted" style="margin-top:4px">${esc(b.author || 'Автор не указан')}</p>
@@ -316,13 +347,14 @@ function viewBook() {
     <div class="seg">${Object.entries(st).map(([k, t]) => `<button class="${k === b.status ? 'on' : ''}" data-action="set-status" data-status="${k}">${t}</button>`).join('')}</div>
     ${b.status === 'reading' ? `<div class="card"><div class="row" style="margin-bottom:10px"><b class="grow">${b.pages ? `Страница ${b.page || 0} из ${b.pages}` : `Страница ${b.page || 0}`}</b><span class="muted small">${b.pages ? pct(b) + '%' : ''}</span></div>
       <div class="bar"><i style="width:${pct(b)}%"></i></div><p class="small muted" style="margin:10px 0 14px">${paceText(b)}</p>
-      <button class="btn wide" data-action="log" data-id="${b.id}">Отметить чтение</button></div>` : ''}
-    ${b.status === 'done' && b.finishedAt ? `<p class="small muted" style="margin:0 2px">Прочитано ${fmtDate(b.finishedAt, { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
+      <div class="actions"><button class="btn soft grow" data-action="timer-start" data-id="${b.id}">${I.clock}С таймером</button><button class="btn grow" data-action="log" data-id="${b.id}">Отметить</button></div></div>` : ''}
+    ${b.status === 'done' ? `<p class="small muted" style="margin:0 2px 12px">${b.finishedAt ? 'Прочитано ' + fmtDate(b.finishedAt, { day: 'numeric', month: 'long', year: 'numeric' }) : ''}${bm ? ` · ${dur(bm)} с таймером` : ''}</p>
+      <button class="btn soft wide" data-action="card-book" data-id="${b.id}">Поделиться карточкой книги</button>` : bm ? `<p class="small muted" style="margin:10px 2px 0">С таймером: ${dur(bm)}</p>` : ''}
 
     <div class="sec"><h2>Главное из книги</h2></div>
     <div class="card"><textarea class="plain" data-field="takeaway" placeholder="Одной-двумя фразами: что эта книга дала именно тебе?">${esc(b.takeaway || '')}</textarea></div>
 
-    <div class="sec"><h2>Записи · ${list.length}</h2></div>
+    <div class="sec"><h2>Записи · ${list.length}</h2>${list.length || b.takeaway ? `<a href="#" data-action="digest" data-id="${b.id}">Конспект</a>` : ''}</div>
     <div class="chips" style="margin-bottom:14px">${Object.entries(TYPES).map(([k, t]) => `<button class="chip" data-action="add-entry" data-type="${k}" data-book="${b.id}">+ ${t.label}</button>`).join('')}</div>
     ${list.length ? list.map(e => entryCard(e)).join('') : `<div class="empty">Пока ни одной записи из этой книги.</div>`}`;
 }
@@ -350,10 +382,15 @@ function viewPlanner() {
   const goal = S.profile.goal, td = pagesOn(dkey()), C = 2 * Math.PI * 50, p = Math.min(1, td / goal);
   const mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
   const names = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
-  const week = names.map((n, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); const k = dkey(d), v = pagesOn(k); return `<div class="day ${v >= goal ? 'full' : v ? 'read' : ''} ${k === dkey() ? 'tdy' : ''}">${n}<i>${v || d.getDate()}</i></div>`; }).join('');
+  const week = names.map((n, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); const k = dkey(d), v = pagesOn(k), fz = !v && S.game.frozen.includes(k); return `<div class="day ${v >= goal ? 'full' : v ? 'read' : fz ? 'frz' : ''} ${k === dkey() ? 'tdy' : ''}">${n}<i>${v || (fz ? SP : d.getDate())}</i></div>`; }).join('');
+  const vals = Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 29 + i); return pagesOn(dkey(d)); }), mx = Math.max(goal, ...vals), sum30 = vals.reduce((a, b) => a + b, 0), act = vals.filter(Boolean).length;
+  const bs = bestStreak(), mins = minutes(), sp = Math.round(speed());
   const yr = new Date().getFullYear();
   const doneYr = S.books.filter(b => b.status === 'done' && b.finishedAt && new Date(b.finishedAt).getFullYear() === yr).length;
   const reading = byStatus('reading'), want = byStatus('want');
+  const yg = S.profile.yearGoal || 12, y0 = new Date(yr, 0, 1), ylen = Math.round((new Date(yr + 1, 0, 1) - y0) / DAY), doy = Math.floor((Date.now() - y0) / DAY) + 1, diff = doneYr - yg * doy / ylen;
+  const ytxt = doneYr >= yg ? 'Вызов выполнен — можно поднять планку' : diff >= 1 ? `Опережаешь план на ${Math.floor(diff)} ${plural(Math.floor(diff), BKA)}`
+    : diff <= -1 ? `Чтобы успеть — по книге каждые ${Math.max(1, Math.floor((ylen - doy + 1) / (yg - doneYr)))} дн.` : 'Идёшь ровно по плану';
   return `<header class="head"><div><p class="eyebrow">маленькие шаги каждый день</p><h1>Путь</h1></div></header>
     <section class="card"><div class="today">
         <div class="ring"><svg viewBox="0 0 120 120"><circle class="t" cx="60" cy="60" r="50"/><circle class="p" cx="60" cy="60" r="50" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/></svg><b><span>${td}<small>из ${goal} стр.</small></span></b></div>
@@ -368,7 +405,20 @@ function viewPlanner() {
       <div class="stat" style="background:var(--butter)"><b>${streak()}</b><span>${plural(streak(), DAYS)} подряд</span></div>
       <div class="stat" style="background:var(--sage)"><b>${doneYr}</b><span>${plural(doneYr, BK)} за ${yr}</span></div>
       <div class="stat" style="background:var(--lav)"><b>${totalPages()}</b><span>${plural(totalPages(), PG)}</span></div>
+      <div class="stat" style="background:var(--blush)"><b>${bs}</b><span>лучшая серия</span></div>
+      <div class="stat" style="background:var(--sky)"><b>${mins ? (mins < 60 ? mins : Math.round(mins / 6) / 10) : S.entries.length}</b><span>${mins ? (mins < 60 ? 'минут с книгой' : 'часов с книгой') : plural(S.entries.length, ['находка', 'находки', 'находок'])}</span></div>
+      <div class="stat" style="background:var(--peach)"><b>${sp || S.books.filter(b => b.status === 'done').length}</b><span>${sp ? 'стр. в час' : 'прочитано всего'}</span></div>
     </div>
+
+    <div class="sec"><h2>Последние 30 дней</h2></div>
+    <div class="card"><div class="chart" role="img" aria-label="Страницы по дням за 30 дней">${vals.map(v => `<i class="${v >= goal ? 'full' : ''}" style="height:${v ? Math.max(8, Math.round(v / mx * 100)) : 3}%"></i>`).join('')}</div>
+      <p class="small muted" style="margin-top:10px">${sum30 ? `${pg(sum30)} · читали ${act} ${plural(act, DAYS)} из 30 · в среднем ${Math.round(sum30 / act)} стр. за день чтения` : 'Здесь появится график, как только отметишь чтение.'}</p></div>
+
+    <div class="sec"><h2>Книжный вызов ${yr}</h2></div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><b class="grow" style="font-family:var(--serif);font-size:19px">${doneYr} из ${yg} ${plural(yg, BK)}</b>
+        <div class="stepper"><button data-action="ygoal" data-d="-1" aria-label="Меньше">−</button><span style="min-width:40px">${yg}</span><button data-action="ygoal" data-d="1" aria-label="Больше">+</button></div></div>
+      <div class="bar"><i style="width:${Math.min(100, doneYr / yg * 100)}%"></i></div><p class="small muted" style="margin:10px 0 14px">${ytxt}</p>
+      <button class="btn soft wide" data-action="card-year">Итоги года — карточкой</button></div>
 
     <div class="sec"><h2>План по книгам</h2></div>
     ${reading.length ? reading.map(b => `<div class="card" style="margin-bottom:12px"><div class="now" data-action="open-book" data-id="${b.id}" role="button" tabindex="0">${cover(b, 'mini')}
@@ -397,6 +447,7 @@ function render(anim) {
   v.innerHTML = bookId ? viewBook() : ({ room: viewRoom, shelf: viewShelf, journal: viewJournal, planner: viewPlanner })[view]();
   const tab = (k, t) => `<button class="nav-btn ${!bookId && view === k || bookId && k === 'shelf' ? 'on' : ''}" data-action="nav" data-view="${k}">${I[k]}<span>${t}</span></button>`;
   nav.innerHTML = tab('room', 'Комната') + tab('shelf', 'Полка') + `<button class="fab" data-action="add-menu" aria-label="Добавить">${I.plus}</button>` + tab('journal', 'Находки') + tab('planner', 'Путь');
+  if (typeof drawPill === 'function' && $('#pill')) drawPill();
   if (anim) { window.scrollTo(0, 0); v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); }
 }
 let toastT;
@@ -419,9 +470,9 @@ function addMenu() {
     <button class="wide" data-action="log">Отметить чтение<small>сколько прочитано сегодня</small></button></div>`);
 }
 
-function entrySheet(type, id, presetBook, pin) {
+function entrySheet(type, id, presetBook, pin, presetText) {
   const reading = byStatus('reading');
-  const e = id ? S.entries.find(x => x.id === id) : { type, text: '', bookId: presetBook || (bookId || (reading[0] && reading[0].id) || ''), page: '', pinned: !!pin };
+  const e = id ? S.entries.find(x => x.id === id) : { type, text: presetText || '', bookId: presetBook || (bookId || (reading[0] && reading[0].id) || ''), page: '', pinned: !!pin };
   if (!e) return;
   sheet(`<form data-form="entry" data-id="${id || ''}"><h2>${id ? 'Запись' : 'Новая запись'}</h2>
     <div class="seg">${Object.entries(TYPES).map(([k, t]) => `<label><input type="radio" name="type" value="${k}" ${k === e.type ? 'checked' : ''}>${t.label}</label>`).join('')}</div>
@@ -429,7 +480,7 @@ function entrySheet(type, id, presetBook, pin) {
     <div class="two"><label class="f">Книга<select class="in" name="bookId"><option value="">Без книги</option>${S.books.map(b => `<option value="${b.id}" ${b.id === e.bookId ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select></label>
       <label class="f">Страница<input class="in" name="page" inputmode="numeric" value="${esc(e.page || '')}" placeholder="—"></label></div>
     <label class="check"><input type="checkbox" name="pinned" ${e.pinned ? 'checked' : ''}>Прикрепить на доску в комнате</label>
-    <div class="actions"><button class="btn grow">Сохранить</button>${id ? `<button type="button" class="btn danger" data-action="del-entry" data-id="${id}">Удалить</button>` : ''}</div></form>`);
+    <div class="actions"><button class="btn grow">Сохранить</button>${id ? `<button type="button" class="btn soft" data-action="card-entry" data-id="${id}">Карточка</button><button type="button" class="btn danger" data-action="del-entry" data-id="${id}">Удалить</button>` : ''}</div></form>`);
   if (!id) setTimeout(() => $('textarea', root)?.focus(), 320);
 }
 
@@ -494,12 +545,16 @@ function settingsSheet() {
     ${TG ? '' : `<div class="sec"><h2>Напоминание</h2></div>
     <p class="small muted" style="margin-bottom:12px">Добавлю в календарь телефона ежедневное событие «Время почитать» — календарь сам напомнит в нужный час, даже без интернета.</p>
     <div class="actions"><input class="in" id="remindtime" type="time" value="${esc(S.profile.remind || '21:00')}" style="flex:1" aria-label="Время напоминания"><button type="button" class="btn soft" data-action="remind">В календарь</button></div>`}
-    <p class="small muted" style="margin-top:18px" ${TG ? 'hidden' : ''}>Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p></form>`);
+    <p class="small muted" style="margin-top:18px" ${TG ? 'hidden' : ''}>Чтобы поставить «Читальню» как приложение: в браузере телефона открой меню «Поделиться» или «⋮» и выбери «На экран Домой» / «Установить».</p>
+    <div class="sec"><h2>О приложении</h2></div>
+    <div class="actions" style="flex-wrap:wrap"><a class="btn soft sm" href="about.html" target="_blank" rel="noopener">Что умеет «Читальня»</a><a class="btn soft sm" href="privacy.html" target="_blank" rel="noopener">Как хранятся данные</a></div>
+    <button type="button" class="btn danger sm" data-action="wipe" style="margin-top:8px;padding:0 4px">Удалить все мои данные</button></form>`);
 }
 
 function shopSheet() {
   const g = S.game;
   sheet(`<h2>Лавка уюта</h2><p class="muted small">У тебя ${g.coins} ${SP}. Искры дают за страницы, находки, задания дня и награды.</p>
+    <button class="guard" data-action="buy-freeze"><span class="grow"><b>Оберег серии</b><small>Пропустишь день — серия не сгорит. В запасе: ${g.freeze} из 2</small></span><span class="btn sm ${g.freeze >= 2 || g.coins < 60 ? 'soft' : ''}">60 ${SP}</span></button>
     <div class="shop">${ITEMS.map(it => { const own = g.owned.includes(it.id), hid = g.hidden.includes(it.id);
       return `<button class="item ${own ? (hid ? 'hid' : 'own') : g.coins < it.price ? 'no' : ''}" data-action="buy" data-id="${it.id}"><svg viewBox="${it.box}" aria-hidden="true">${it.draw()}</svg><b>${it.name}</b><small>${own ? (hid ? 'убрано · вернуть' : 'в комнате · убрать') : `${it.price} ${SP}`}</small></button>`; }).join('')}</div>`);
 }
@@ -517,11 +572,12 @@ function clean(d) { // anything from a file or the server -> safe state
   const del = {}; Object.entries(d.deleted && typeof d.deleted === 'object' ? d.deleted : {}).forEach(([k, v]) => { del[sid(k)] = num(v); });
   const st = { ...blank(), profile: { ...blank().profile, ...d.profile, onboarded: true },
     books: d.books.filter(b => b && typeof b === 'object').map(b => ({ ...b, title: String(b.title ?? ''), cover: okCover(b.cover) ? b.cover : '', id: sid(b.id), pages: num(b.pages), page: num(b.page), color: num(b.color), rating: num(b.rating), status: ['want', 'reading', 'done'].includes(b.status) ? b.status : 'want' })),
-    entries: d.entries.filter(e => e && TYPES[e.type]).map(e => ({ ...e, text: String(e.text ?? ''), id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now() })),
-    sessions: (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({ ...x, id: sid(x.id), pages: num(x.pages), date: String(x.date) })),
+    entries: d.entries.filter(e => e && TYPES[e.type]).map(e => ({ ...e, text: String(e.text ?? ''), id: sid(e.id), bookId: e.bookId ? sid(e.bookId) : '', color: num(e.color) % 6, createdAt: num(e.createdAt) || Date.now(), rv: e.rv && typeof e.rv === 'object' ? { n: Math.min(RV.length - 1, num(e.rv.n)), due: num(e.rv.due), at: num(e.rv.at), c: num(e.rv.c) } : undefined })),
+    sessions: (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({ ...x, id: sid(x.id), pages: num(x.pages), date: String(x.date), min: Math.min(600, num(x.min)) || undefined })),
     deleted: del, updatedAt: num(d.updatedAt) };
   st.profile.name = String(st.profile.name ?? '').slice(0, 30);
   st.profile.goal = Math.max(1, Math.min(1000, num(st.profile.goal) || 20));
+  st.profile.yearGoal = Math.max(1, Math.min(365, Math.round(num(st.profile.yearGoal)) || 12));
   st.profile.remind = /^\d\d:\d\d$/.test(st.profile.remind) ? st.profile.remind : '';
   if (!THEMES[st.profile.theme]) st.profile.theme = 'peach';
   return st;
@@ -570,6 +626,154 @@ function importCSV(text) {
     add++;
   });
   return { add, skip };
+}
+
+/* ================= reading timer ================= */
+const TMKEY = 'chitalnya.timer';
+let timer = null;
+try { timer = JSON.parse(localStorage.getItem(TMKEY) || 'null'); if (!timer || !timer.bookId || !(timer.start > 0)) timer = null; } catch (e) { timer = null; }
+const saveTimer = () => { try { timer ? localStorage.setItem(TMKEY, JSON.stringify(timer)) : localStorage.removeItem(TMKEY); } catch (e) { /* ignore */ } };
+const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), z = n => String(n).padStart(2, '0'), h = Math.floor(t / 3600); return (h ? h + ':' : '') + z(Math.floor(t / 60) % 60) + ':' + z(t % 60); };
+function drawPill() {
+  let p = $('#pill'); if (!p) { p = document.createElement('button'); p.id = 'pill'; p.dataset.action = 'timer-open'; $('#app').appendChild(p); }
+  const b = timer && bookOf(timer.bookId);
+  if (!b || !S.profile.onboarded) { p.hidden = true; return; }
+  p.hidden = false; p.textContent = `${clock(Date.now() - timer.start)} · ${b.title}`;
+  const c = $('#tclock'); if (c) c.textContent = clock(Date.now() - timer.start);
+}
+setInterval(() => { if (timer) drawPill(); }, 1000);
+function timerSheet() {
+  const b = timer && bookOf(timer.bookId); if (!b) { timer = null; saveTimer(); drawPill(); return; }
+  const min = Math.min(240, Math.max(1, Math.round((Date.now() - timer.start) / 60000)));
+  sheet(`<form data-form="timer"><h2>Чтение с таймером</h2>
+    <p class="muted" style="margin:-6px 0 16px">«${esc(b.title)}» · <b id="tclock" style="color:var(--ink);font-variant-numeric:tabular-nums">${clock(Date.now() - timer.start)}</b></p>
+    <div class="two"><label class="f">Остановка на странице<input class="in" name="page" type="number" inputmode="numeric" min="0" max="20000" required value="${b.page || ''}" placeholder="0"></label>
+      <label class="f">Минут чтения<input class="in" name="min" type="number" inputmode="numeric" min="1" max="600" required value="${min}"></label></div>
+    <button class="btn wide">Закончить и сохранить</button>
+    <div class="actions" style="margin-top:10px"><button type="button" class="btn soft grow" data-action="close-sheet">Читаю дальше</button><button type="button" class="btn danger" data-action="timer-cancel">Сбросить</button></div></form>`);
+}
+
+/* ================= review ================= */
+let deck = [], deckI = 0;
+function reviewSheet() {
+  const e = deck[deckI]; if (!e) return closeSheet();
+  const b = bookOf(e.bookId), src = b ? [b.author, `«${b.title}»`].filter(Boolean).join(', ') : e.src;
+  sheet(`<p class="eyebrow" style="text-align:center;margin-bottom:12px">повторение · ${deckI + 1} из ${deck.length}</p>
+    <div class="entry rv ${e.type} c-${e.color || 0}"><div class="entry-top"><span class="tag">${TYPES[e.type].label}</span></div><p>${esc(e.text)}</p>${src ? `<footer>${esc(src)}</footer>` : ''}</div>
+    <p class="small muted" style="text-align:center;margin:14px 0">${e.type === 'action' ? 'Это всё ещё важно? Может, пора сделать.' : e.type === 'quote' ? 'Прочитай не спеша. Помнишь, чем это зацепило?' : 'Ты всё ещё так думаешь?'}</p>
+    <div class="actions"><button class="btn soft grow" data-action="rv" data-ok="0">Покажи завтра</button><button class="btn grow" data-action="rv" data-ok="1">Помню</button></div>`);
+}
+
+/* ================= share cards ================= */
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FS = 'Georgia, "Times New Roman", serif', FN = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+function wrapText(x, text, w) {
+  const out = [];
+  String(text).split('\n').forEach(par => {
+    let line = '';
+    par.split(/\s+/).forEach(word => {
+      while (x.measureText(word).width > w) { let i = word.length; while (i > 1 && x.measureText(word.slice(0, i)).width > w) i--; if (line) { out.push(line); line = ''; } out.push(word.slice(0, i)); word = word.slice(i); }
+      const t = line ? line + ' ' + word : word;
+      if (line && x.measureText(t).width > w) { out.push(line); line = word; } else line = t;
+    });
+    out.push(line);
+  });
+  return out;
+}
+function fit(x, text, w, h, sizes, font, lh) { // the biggest size whose lines fit the box
+  for (const s of sizes) { x.font = font(s); if (s !== sizes[sizes.length - 1] && String(text).split(/\s+/).some(wd => x.measureText(wd).width > w)) continue; const lines = wrapText(x, text, w); if (lines.length * s * lh <= h) return { s, lines }; }
+  const s = sizes[sizes.length - 1]; x.font = font(s);
+  const max = Math.max(1, Math.floor(h / (s * lh))), lines = wrapText(x, text, w).slice(0, max); lines[lines.length - 1] = lines[lines.length - 1].replace(/.{0,2}$/, '…');
+  return { s, lines };
+}
+const rr = (x, a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
+function cardBase() {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
+  x.fillStyle = cssv('--bg2'); x.fillRect(0, 0, 1080, 1350);
+  x.textAlign = 'center'; x.fillStyle = cssv('--muted'); x.font = `600 30px ${FN}`; x.fillText('Читальня · chitalnya.online', 540, 1292);
+  return [c, x];
+}
+function entryCardImg(e) {
+  const [c, x] = cardBase(), b = bookOf(e.bookId), q = e.type === 'quote';
+  x.fillStyle = cssv(['--peach', '--blush', '--lav', '--sage', '--butter', '--sky'][e.color || 0]); rr(x, 70, 90, 940, 1130, 56); x.fill();
+  x.textAlign = 'left'; x.fillStyle = cssv('--accent');
+  if (q) { x.font = `700 220px ${FS}`; x.fillText('“', 118, 360); } else { x.font = `700 30px ${FN}`; x.fillText(TYPES[e.type].label.toUpperCase(), 130, 210); }
+  const src = b ? [b.author, `«${b.title}»`].filter(Boolean).join(', ') : (e.src || ''), top = q ? 300 : 260, bottom = src ? 1030 : 1150;
+  x.fillStyle = cssv('--ink');
+  const f = fit(x, e.text, 820, bottom - top, [68, 58, 50, 44, 38, 33, 29], s => `${q ? 'italic ' : ''}500 ${s}px ${FS}`, 1.38), lh = f.s * 1.38, y0 = top + (bottom - top - f.lines.length * lh) / 2;
+  f.lines.forEach((l, i) => x.fillText(l, 130, y0 + i * lh + f.s));
+  if (src) { x.fillStyle = cssv('--muted'); const s = fit(x, '— ' + src, 820, 100, [34, 30], n => `600 ${n}px ${FN}`, 1.3); s.lines.forEach((l, i) => x.fillText(l, 130, 1090 + i * s.s * 1.3)); }
+  return c;
+}
+async function bookCardImg(b) {
+  const [c, x] = cardBase(), col = BOOK_COLORS[(b.color || 0) % 6], cw = 300, ch = 450, cx = 390, cy = 150;
+  x.fillStyle = cssv('--surface'); rr(x, 70, 90, 940, 1130, 56); x.fill();
+  let drawn = false;
+  if (b.cover && b.cover.startsWith('data:')) {
+    try {
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = b.cover; });
+      const k = Math.max(cw / im.naturalWidth, ch / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      x.save(); rr(x, cx, cy, cw, ch, 18); x.clip(); x.drawImage(im, cx + (cw - w) / 2, cy + (ch - h) / 2, w, h); x.restore(); drawn = true;
+    } catch (e) { /* draw a plain cover instead */ }
+  }
+  if (!drawn) {
+    x.fillStyle = col[0]; rr(x, cx, cy, cw, ch, 18); x.fill(); x.fillStyle = col[1]; rr(x, cx, cy, 26, ch, 8); x.fill();
+    x.fillStyle = '#4A3F45'; x.textAlign = 'left'; const f = fit(x, b.title, 226, 300, [40, 34, 30, 26, 22], s => `600 ${s}px ${FS}`, 1.2); f.lines.forEach((l, i) => x.fillText(l, cx + 50, cy + 70 + i * f.s * 1.2)); x.textAlign = 'center';
+  }
+  x.fillStyle = cssv('--muted'); x.font = `600 30px ${FN}`;
+  x.fillText(b.status === 'done' ? 'прочитано' + (b.finishedAt ? ' · ' + fmtDate(b.finishedAt, { month: 'long', year: 'numeric' }) : '') : b.status === 'reading' ? 'читаю сейчас' : 'хочу прочитать', 540, 672);
+  x.fillStyle = cssv('--ink'); const t = fit(x, b.title, 820, 140, [60, 50, 42], s => `600 ${s}px ${FS}`, 1.15); let y = 745;
+  t.lines.forEach(l => { x.fillText(l, 540, y); y += t.s * 1.15; });
+  if (b.author) { x.fillStyle = cssv('--muted'); x.font = `500 34px ${FN}`; x.fillText(b.author.length > 46 ? b.author.slice(0, 45) + '…' : b.author, 540, y + 6); y += 58; }
+  if (b.rating) { x.font = `400 54px ${FN}`; for (let i = 0; i < 5; i++) { x.fillStyle = i < b.rating ? '#E7B85C' : cssv('--line'); x.fillText('★', 540 + (i - 2) * 64, y + 28); } y += 84; }
+  if (b.takeaway && 1180 - y > 80) { x.fillStyle = cssv('--ink'); const f = fit(x, b.takeaway, 800, 1180 - y, [40, 36, 32, 28], s => `italic 500 ${s}px ${FS}`, 1.38); f.lines.forEach((l, i) => x.fillText(l, 540, y + f.s + i * f.s * 1.38)); }
+  return c;
+}
+function yearStats(y) {
+  const done = S.books.filter(b => b.status === 'done' && b.finishedAt && new Date(b.finishedAt).getFullYear() === y);
+  const ss = S.sessions.filter(s => String(s.date).startsWith(y + '-')), days = new Set(ss.filter(s => s.pages > 0).map(s => s.date));
+  return { done, days: days.size, best: runOf(days), min: ss.reduce((n, s) => n + (s.min || 0), 0), entries: S.entries.filter(e => new Date(e.createdAt).getFullYear() === y).length,
+    pages: ss.reduce((n, s) => n + s.pages, 0) + done.reduce((n, b) => n + (b.imported ? b.pages || 0 : 0), 0) };
+}
+const dataYears = () => [...new Set(S.books.filter(b => b.status === 'done' && b.finishedAt).map(b => new Date(b.finishedAt).getFullYear()).concat(S.sessions.map(s => Number(String(s.date).slice(0, 4)))).concat(new Date().getFullYear()))].filter(y => y > 1900 && y < 3000).sort((a, b) => b - a).slice(0, 6);
+function yearCardImg(y, st) {
+  const [c, x] = cardBase(), ink = cssv('--ink'), mut = cssv('--muted');
+  x.fillStyle = mut; x.font = `600 32px ${FN}`; x.fillText((S.profile.name ? S.profile.name + ' · ' : '') + 'итоги чтения', 540, 160);
+  x.fillStyle = ink; x.font = `600 88px ${FS}`; x.fillText(`Мой ${y} год`, 540, 262);
+  [[st.done.length, plural(st.done.length, BK), '--blush'], [st.pages, plural(st.pages, PG), '--butter'], [st.days, plural(st.days, DAYS) + ' с книгой', '--sage'], [st.entries, plural(st.entries, ['находка', 'находки', 'находок']), '--lav']]
+    .forEach(([n, l, col], i) => { const tx = 70 + (i % 2) * 485, ty = 326 + Math.floor(i / 2) * 270; x.fillStyle = cssv(col); rr(x, tx, ty, 455, 240, 44); x.fill(); x.fillStyle = ink; x.font = `600 104px ${FS}`; x.fillText(String(n), tx + 227, ty + 132); x.font = `600 32px ${FN}`; x.fillText(l, tx + 227, ty + 194); });
+  const top = st.done.filter(b => b.rating >= 4).sort((a, b) => b.rating - a.rating || b.finishedAt - a.finishedAt).slice(0, 3); let yy = 926;
+  if (top.length) {
+    x.fillStyle = mut; x.font = `600 30px ${FN}`; x.fillText(top.length > 1 ? 'любимые книги года' : 'любимая книга года', 540, yy); yy += 64; x.fillStyle = ink; x.font = `600 42px ${FS}`;
+    top.forEach(b => { let t = b.title; while (x.measureText(t).width > 880 && t.length > 4) t = t.slice(0, -1); x.fillText(t === b.title ? t : t.trim() + '…', 540, yy); yy += 60; });
+  }
+  const tail = [st.best > 1 ? `лучшая серия — ${st.best} ${plural(st.best, DAYS)} подряд` : '', st.min ? `${dur(st.min)} с таймером` : ''].filter(Boolean).join(' · ');
+  if (tail) { x.fillStyle = cssv('--accent'); x.font = `600 32px ${FN}`; x.fillText(tail, 540, Math.max(yy + 14, 1200)); }
+  return c;
+}
+let cardFile = null, cardUrl = '', shareText = '';
+function showCard(c, name, text, extra = '') {
+  c.toBlob(bl => {
+    if (!bl) return toast('Не получилось нарисовать карточку');
+    if (cardUrl) URL.revokeObjectURL(cardUrl);
+    cardUrl = URL.createObjectURL(bl); shareText = text; cardFile = null;
+    try { cardFile = new File([bl], name, { type: 'image/png' }); } catch (e) { /* very old browser */ }
+    const can = !!(cardFile && navigator.canShare && navigator.canShare({ files: [cardFile] }));
+    sheet(`<h2>Карточка</h2>${extra}<img class="cardimg" src="${cardUrl}" alt="Карточка, которой можно поделиться">
+      <p class="small muted" style="text-align:center;margin:10px 0 14px">${can ? 'Отправь друзьям или сохрани себе.' : 'Зажми картинку, чтобы сохранить или отправить её.'}</p>
+      <div class="actions">${can ? `<button class="btn grow" data-action="card-share">Поделиться</button>` : ''}${TG ? '' : `<a class="btn soft grow" href="${cardUrl}" download="${name}">Скачать</a>`}<button class="btn soft ${can || !TG ? '' : 'grow'}" data-action="copy-text">Текст</button></div>`);
+  }, 'image/png');
+}
+function copyText(t) {
+  const ok = () => toast('Скопировано'), old = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('Не получилось скопировать'); } a.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, old); else old();
+}
+const entryText = e => { const b = bookOf(e.bookId), src = b ? [b.author, `«${b.title}»`].filter(Boolean).join(', ') : e.src; return (e.type === 'quote' ? `«${e.text}»` : e.text) + (src ? `\n— ${src}` : ''); };
+function digest(b) {
+  const list = S.entries.filter(e => e.bookId === b.id).sort((a, c) => (Number(a.page) || 1e9) - (Number(c.page) || 1e9) || a.createdAt - c.createdAt), pgn = e => e.page ? ` (стр. ${e.page})` : '';
+  const sec = (type, title, fn) => { const l = list.filter(e => e.type === type); return l.length ? `## ${title}\n\n` + l.map(fn).join('\n\n') : ''; };
+  return [`# ${b.title}`, [b.author, b.rating ? '★'.repeat(b.rating) : '', b.finishedAt ? 'прочитано ' + fmtDate(b.finishedAt, { day: 'numeric', month: 'long', year: 'numeric' }) : ''].filter(Boolean).join(' · '),
+    b.takeaway ? `## Главное\n\n${b.takeaway}` : '', sec('quote', 'Цитаты', e => `> ${e.text.replace(/\n/g, '\n> ')}${pgn(e)}`), sec('note', 'Заметки', e => `- ${e.text}${pgn(e)}`), sec('action', 'Применю', e => `- [${e.done ? 'x' : ' '}] ${e.text}`)].filter(Boolean).join('\n\n') + '\n';
 }
 
 /* ================= account & sync (Supabase) ================= */
@@ -740,15 +944,16 @@ function startTelegram() {
 }
 
 /* ================= actions ================= */
-function addPages(b, newPage) {
+function addPages(b, newPage, min = 0) {
   const before = levelOf(totalPages()), old = b.page || 0, delta = newPage - old;
   b.page = newPage; b.updatedAt = Date.now();
   if (b.status === 'want') { b.status = 'reading'; b.startedAt = Date.now(); }
-  if (delta > 0) { S.sessions.push({ id: uid(), bookId: b.id, date: dkey(), pages: delta, at: Date.now() }); award(delta); }
+  if (delta > 0 || min > 0) S.sessions.push({ id: uid(), bookId: b.id, date: dkey(), pages: Math.max(0, delta), at: Date.now(), ...(min > 0 ? { min } : {}) });
+  if (delta > 0) award(delta);
   const after = levelOf(totalPages());
   if (b.pages && newPage >= b.pages) { finishBook(b); return; }
   closeSheet();
-  cheer(after > before ? `Растение подросло: ${LEVEL_NAMES[after]}` : delta > 0 ? `${pg(delta)} за сегодня` : 'Закладка переставлена');
+  cheer(after > before ? `Растение подросло: ${LEVEL_NAMES[after]}` : delta > 0 ? (min ? `${pg(delta)} за ${dur(min)}` : `${pg(delta)} за сегодня`) : min ? `${dur(min)} с книгой` : 'Закладка переставлена');
 }
 function finishBook(b) {
   if (!b.rewarded) { b.rewarded = true; award(50); }
@@ -778,6 +983,54 @@ const A = {
     if (c.url.startsWith('https://covers.openlibrary.org/')) shrink(c.url).then(u => { if (okCover(u) && f.isConnected && f.cover.value === c.url) { f.cover.value = u; c.url = u; } }).catch(() => {});
   },
   shop: shopSheet,
+  'buy-freeze': () => {
+    const g = S.game; if (g.freeze >= 2) return toast('Больше двух оберегов с собой не унести');
+    if (g.coins < 60) return toast(`Не хватает ${60 - g.coins} ${SP}`);
+    g.coins -= 60; g.freeze++; save(); render(); shopSheet(); toast('Оберег в запасе — серия под защитой');
+  },
+  'timer-start': d => {
+    if (timer && bookOf(timer.bookId)) return timerSheet();
+    const b = bookOf(d.id || bookId) || byStatus('reading')[0]; if (!b) return logSheet();
+    timer = { bookId: b.id, start: Date.now() }; saveTimer(); closeSheet(); drawPill(); toast('Таймер идёт. Приятного чтения');
+  },
+  'timer-open': timerSheet,
+  'timer-cancel': () => { timer = null; saveTimer(); drawPill(); closeSheet(); toast('Таймер сброшен'); },
+  review: () => { deck = dueList(); deckI = 0; if (deck.length) reviewSheet(); },
+  rv: d => {
+    const e = deck[deckI]; if (!e) return closeSheet();
+    const n = d.ok === '1' ? Math.min(RV.length - 1, e.rv ? e.rv.n + 1 : 1) : 0;
+    e.rv = { n, due: Date.now() + RV[n] * DAY, at: Date.now(), c: ((e.rv && e.rv.c) || 0) + 1 }; e.updatedAt = Date.now(); award(2); deckI++;
+    if (deckI < deck.length) { save(); reviewSheet(); } else { const k = deck.length; deck = []; closeSheet(); cheer(`Повторено: ${k}`); }
+  },
+  'card-entry': d => { const e = S.entries.find(x => x.id === d.id); if (e) showCard(entryCardImg(e), 'chitalnya-quote.png', entryText(e)); },
+  'card-book': d => { const b = bookOf(d.id || bookId); if (b) bookCardImg(b).then(c => showCard(c, 'chitalnya-book.png', [`«${b.title}»${b.author ? ' — ' + b.author : ''}`, b.rating ? '★'.repeat(b.rating) : '', b.takeaway].filter(Boolean).join('\n'))); },
+  'card-year': d => {
+    const ys = dataYears(), now = new Date().getFullYear(); let y = Number(d.y) || now;
+    if (!d.y && !yearStats(now).done.length && ys.includes(now - 1) && yearStats(now - 1).done.length) y = now - 1;
+    const st = yearStats(y);
+    showCard(yearCardImg(y, st), `chitalnya-${y}.png`, `Мой ${y} год с книгами: ${st.done.length} ${plural(st.done.length, BK)}, ${pg(st.pages)}. Читаю в «Читальне» — chitalnya.online`,
+      ys.length > 1 ? `<div class="chips" style="margin-bottom:14px">${ys.map(v => `<button class="chip ${v === y ? 'on' : ''}" data-action="card-year" data-y="${v}">${v}</button>`).join('')}</div>` : '');
+  },
+  'card-share': () => { if (cardFile) navigator.share({ files: [cardFile] }).catch(() => {}); },
+  'copy-text': () => copyText(shareText),
+  'share-text': () => { if (navigator.share) navigator.share({ text: shareText }).catch(() => {}); else copyText(shareText); },
+  'dl-text': d => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([shareText], { type: 'text/markdown' })); a.download = d.name || 'konspekt.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); },
+  digest: d => {
+    const b = bookOf(d.id); if (!b) return; shareText = digest(b);
+    sheet(`<h2>Конспект</h2><p class="small muted" style="margin:-6px 0 12px">Главное из «${esc(b.title)}» одним текстом — для заметок, блога или друга.</p>
+      <textarea class="in" readonly style="min-height:240px;font-size:14px">${esc(shareText)}</textarea>
+      <div class="actions" style="margin-top:12px"><button class="btn grow" data-action="copy-text">Скопировать</button>${navigator.share ? `<button class="btn soft" data-action="share-text">Поделиться</button>` : ''}${TG ? '' : `<button class="btn soft" data-action="dl-text" data-name="${esc(b.title.replace(/[^\wа-яё -]/gi, '').trim().slice(0, 60) || 'konspekt')}.md">Файл</button>`}</div>`);
+  },
+  ygoal: d => { S.profile.yearGoal = Math.max(1, Math.min(365, (S.profile.yearGoal || 12) + Number(d.d))); save(); render(); },
+  wipe: async () => {
+    if (!confirm('Удалить все книги, записи и прогресс — на этом устройстве' + (auth ? ' и в облаке' : TG && tgOK ? ' и в Telegram' : '') + '? Вернуть их будет нельзя.')) return;
+    try {
+      if (auth) { await sb(`/rest/v1/rooms?user_id=eq.${encodeURIComponent(auth.uid)}`, { method: 'DELETE' }); await sb('/auth/v1/logout', { method: 'POST' }).catch(() => {}); }
+      if (TG && tgOK) { const ks = await cs('getKeys'); for (let i = 0; i < ks.length; i += 100) await cs('removeItems', ks.slice(i, i + 100)); }
+    } catch (e) { return toast('Не получилось удалить копию в облаке — попробуй ещё раз с интернетом'); }
+    clearTimeout(syncT); clearTimeout(tgT); [KEY, AKEY, TKEY, TMKEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+    location.reload();
+  },
   claim: d => {
     const q = quests().find(x => x.id === d.id), k = dkey(); if (!q || !q.done || q.claimed) return;
     if (S.game.q.date !== k) S.game.q = { date: k, claimed: {} };
@@ -868,7 +1121,16 @@ const A = {
 };
 
 const FORMS = {
-  welcome: f => { S.profile.name = f.name.value.trim(); S.profile.onboarded = true; save(); render(true); },
+  welcome: f => {
+    S.profile.name = f.name.value.trim(); S.profile.goal = Number(f.goal.value) || 20; S.profile.onboarded = true; save(); render(true);
+    if (!S.books.length) { bookSheet(null, 'reading'); toast('Начнём с книги, которую читаешь сейчас'); }
+  },
+  timer: f => {
+    const b = timer && bookOf(timer.bookId); if (!b) return closeSheet();
+    let p = Math.max(0, Math.round(Number(f.page.value) || 0)); if (b.pages) p = Math.min(p, b.pages);
+    const min = Math.max(1, Math.min(600, Math.round(Number(f.min.value) || 1)));
+    timer = null; saveTimer(); drawPill(); addPages(b, p, min);
+  },
   entry: f => {
     const text = f.text.value.trim(); if (!text) return;
     const id = f.dataset.id, data = { type: f.type.value, text, bookId: f.bookId.value, page: f.page.value.trim(), pinned: f.pinned.checked, updatedAt: Date.now() };
@@ -947,6 +1209,16 @@ document.addEventListener('error', ev => { const t = ev.target; if (!t || t.tagN
 if (!THEMES[S.profile.theme]) S.profile.theme = 'peach';
 initGame(S.game);
 render(true);
+drawPill();
+guard();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { guard(); drawPill(); } });
+(function intent() { // app shortcuts and text shared from other apps
+  const q = new URLSearchParams(location.search), go = q.get('do'), t = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim().slice(0, 4000);
+  if (!go && !t) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!S.profile.onboarded) return;
+  if (t) entrySheet('quote', null, null, false, t); else if (go === 'quote') entrySheet('quote'); else if (go === 'log') logSheet(); else if (go === 'timer') A['timer-start']({});
+})();
 startTelegram();
 startCloud();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

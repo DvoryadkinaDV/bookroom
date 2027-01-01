@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Читальня — уютная игра про чтение: трекер книг, цитаты и заметки</title>
+<meta name="description" content="«Читальня» помогает читать каждый день и не забывать прочитанное: трекер книг, цитаты и заметки, таймер, повторение находок и итоги года. Бесплатно, без установки, работает без интернета и в Telegram.">
+<link rel="canonical" href="https://chitalnya.online/about.html">
+<meta name="theme-color" content="#FBF4EE">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Читальня — уютная игра про чтение">
+<meta property="og:description" content="Читай, собирай цитаты и мысли, повторяй их, чтобы не забыть, — и обставляй свою комнату.">
+<meta property="og:url" content="https://chitalnya.online/about.html">
+<meta property="og:image" content="https://chitalnya.online/icons/icon-512.png">
+<meta property="og:locale" content="ru_RU">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+:root{--bg:#FBF4EE;--bg2:#F5E7DE;--surface:#FFFDFB;--ink:#4A3F45;--muted:#85767E;--line:#EEDFD6;--accent:#B45F78;--accent-soft:#F7DCE2;
+  --peach:#FBDDCC;--blush:#F8D5DC;--lav:#E3DBF4;--sage:#D7E7D5;--butter:#F9ECC0;--sky:#D6E7F2;--wall:#F7DCE2;--floor:#F1DFD0;--base:#E6CDBA;
+  --leaf:#A9CBA4;--stem:#8DB088;--pot:#E9BCA6;--pot2:#DCA78F;--petal:#F3B7C5;
+  --serif:ui-serif,"New York",Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(36px,7vw,58px);line-height:1.06}
+h2{font-size:clamp(27px,4.4vw,38px);line-height:1.15;margin-bottom:12px}
+h3{font-size:20px;margin-bottom:6px}
+a{color:var(--accent)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.logo{font-family:var(--serif);font-weight:600;font-size:22px;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo img{width:34px;height:34px;border-radius:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:999px;background:var(--accent);color:#fff;font-weight:650;font-size:16px;text-decoration:none}
+.btn.soft{background:var(--accent-soft);color:var(--accent)}
+.btn.sm{min-height:42px;padding:0 18px;font-size:15px}
+.btn:active{transform:scale(.98)}
+.eyebrow{font-size:14px;color:var(--muted);letter-spacing:.03em;text-transform:lowercase;margin-bottom:12px}
+.lead{font-size:19px;color:var(--muted);max-width:34em}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center;padding:34px 0 70px}
+.hero .lead{margin:18px 0 26px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.phone{background:var(--surface);border-radius:38px;padding:16px;box-shadow:0 24px 60px rgba(120,90,80,.18);max-width:380px;margin:0 auto;width:100%}
+.phone svg{display:block;width:100%;height:auto;border-radius:22px}
+.hud{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.lv{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--serif);font-size:19px;font-weight:600;flex:none}
+.hud .g{flex:1}.hud b{font-size:14px}
+.bar{height:8px;border-radius:9px;background:var(--bg2);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:var(--accent)}
+.coins{background:var(--butter);border-radius:14px;padding:8px 13px;font-weight:700}
+.stick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stick div{border-radius:4px 4px 14px 4px;padding:12px;font-family:var(--serif);font-style:italic;font-size:14px;line-height:1.35;box-shadow:0 5px 10px rgba(120,90,80,.14)}
+.stick div:first-child{background:var(--blush);transform:rotate(-1.4deg)}.stick div:last-child{background:var(--butter);transform:rotate(1.2deg);font-style:normal;font-family:var(--sans)}
+section{padding:64px 0}
+.band{background:var(--bg2)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:30px}
+.f{border-radius:26px;padding:24px 22px;background:var(--surface);box-shadow:0 6px 22px rgba(120,90,80,.08)}
+.f p{color:var(--muted);font-size:16px}
+.f .ic{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;margin-bottom:16px}
+.f .ic svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:30px;counter-reset:s}
+.steps div{counter-increment:s}
+.steps div::before{content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;font-family:var(--serif);font-size:20px;font-weight:600;margin-bottom:14px}
+.steps p{color:var(--muted);font-size:16px}
+.quote{max-width:720px;margin:0 auto;text-align:center}
+.quote p{font-family:var(--serif);font-style:italic;font-size:clamp(22px,3.4vw,30px);line-height:1.4}
+.quote span{display:block;margin-top:14px;color:var(--muted);font-size:15px}
+details{background:var(--surface);border-radius:20px;padding:18px 22px;margin-top:12px;box-shadow:0 4px 14px rgba(120,90,80,.06)}
+summary{font-weight:650;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--accent);font-size:22px;line-height:1}
+details[open] summary::after{content:"−"}
+details p{margin-top:10px;color:var(--muted);font-size:16px}
+.final{text-align:center}
+.final .cta{justify-content:center;margin-top:24px}
+footer{padding:30px 0 44px;color:var(--muted);font-size:14px;display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between}
+footer a{color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (max-width:820px){.hero{grid-template-columns:1fr;gap:34px;padding-bottom:50px}.grid,.steps{grid-template-columns:1fr}section{padding:48px 0}}
+@media (min-width:821px) and (max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="about.html"><img src="icons/icon-192.png" alt="" width="34" height="34">Читальня</a>
+    <a class="btn sm soft" href="./">Открыть</a>
+  </header>
+
+  <div class="hero">
+    <div>
+      <p class="eyebrow">уютная игра про чтение</p>
+      <h1>Читай каждый день и помни, о чём были книги</h1>
+      <p class="lead">«Читальня» — комната, которая растёт вместе с тобой. Отмечаешь страницы, сохраняешь цитаты и мысли, возвращаешься к ним — и получаешь искры, за которые обставляешь комнату.</p>
+      <div class="cta">
+        <a class="btn" href="./">Открыть приложение</a>
+        <a class="btn soft" href="https://t.me/Chitalnya_0Bot" rel="noopener">Открыть в Telegram</a>
+      </div>
+      <p class="note">Бесплатно. Без установки и регистрации — работает в браузере телефона, даже без интернета.</p>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="hud"><div class="lv">4</div><div class="g"><b>«Глава» · 12 дней подряд</b><div class="bar"><i style="width:62%"></i></div></div><div class="coins">✦ 140</div></div>
+      <svg class="scene" viewBox="0 0 360 230" role="img" aria-label="Комната читателя"><rect width="360" height="230" fill="var(--wall)"/><rect y="172" width="360" height="58" fill="var(--floor)"/><rect y="169" width="360" height="4" fill="var(--base)"/><path d="M0 5.0L6 6.3L12 7.5L18 8.7L24 9.9L30 11.0L36 12.1L42 13.0L48 13.9L54 14.7L60 15.4L66 16.0L72 16.4L78 16.7L84 16.9L90 17.0L96 16.9L102 16.7L108 16.4L114 16.0L120 15.4L126 14.7L132 13.9L138 13.0L144 12.1L150 11.0L156 9.9L162 8.7L168 7.5L174 6.3L180 5.0L186 6.3L192 7.5L198 8.7L204 9.9L210 11.0L216 12.1L222 13.0L228 13.9L234 14.7L240 15.4L246 16.0L252 16.4L258 16.7L264 16.9L270 17.0L276 16.9L282 16.7L288 16.4L294 16.0L300 15.4L306 14.7L312 13.9L318 13.0L324 12.1L330 11.0L336 9.9L342 8.7L348 7.5L354 6.3L360 5.0" stroke="#C4B0A2" stroke-width="1.4" fill="none"/><circle cx="12" cy="11.5" r="3.6" fill="#F3B7C5"/><circle cx="42" cy="17.0" r="3.6" fill="#F8E3A0"/><circle cx="72" cy="20.4" r="3.6" fill="#BFD9BC"/><circle cx="102" cy="20.7" r="3.6" fill="#CFC3EC"/><circle cx="132" cy="17.9" r="3.6" fill="#BBD8EC"/><circle cx="162" cy="12.7" r="3.6" fill="#F3B7C5"/><circle cx="192" cy="11.5" r="3.6" fill="#F8E3A0"/><circle cx="222" cy="17.0" r="3.6" fill="#BFD9BC"/><circle cx="252" cy="20.4" r="3.6" fill="#CFC3EC"/><circle cx="282" cy="20.7" r="3.6" fill="#BBD8EC"/><circle cx="312" cy="17.9" r="3.6" fill="#F3B7C5"/><circle cx="342" cy="12.7" r="3.6" fill="#F8E3A0"/><rect x="128" y="26" width="104" height="92" rx="6" fill="#fff"/><rect x="134" y="32" width="92" height="80" rx="3" fill="#CFE6F5"/><circle cx="210" cy="50" r="9" fill="#FBE6A2"/><path d="M180 32v80M134 72h92" stroke="#fff" stroke-width="4"/><rect x="262" y="44" width="58" height="44" rx="3" fill="#fff"/><rect x="266" y="48" width="50" height="36" fill="#DCEBF3"/><circle cx="304" cy="58" r="5" fill="#F8E3A0"/><path d="M266 84l14-16 10 9 10-13 16 20z" fill="#BFD9BC"/><rect x="24" y="48" width="9" height="22" rx="1.5" fill="#EDB39C"/><rect x="34.5" y="41" width="9" height="29" rx="1.5" fill="#BFB0E2"/><rect x="45" y="45" width="9" height="25" rx="1.5" fill="#A9C9A7"/><rect x="55.5" y="38" width="9" height="32" rx="1.5" fill="#E8CF7F"/><rect x="66" y="42" width="9" height="28" rx="1.5" fill="#E6A5B5"/><rect x="76.5" y="46" width="9" height="24" rx="1.5" fill="#A5C7DE"/><rect x="18" y="70" width="94" height="5" rx="2" fill="#C9A98F"/><rect x="120" y="115" width="120" height="8" rx="3" fill="#fff"/><g transform="translate(152 48) scale(.7)"><path d="M50 76V16" stroke="var(--stem)" stroke-width="3.2" stroke-linecap="round" fill="none"/><path d="M50 70c-6-10 -18-11 -23-5c8 7 17 8 23 5z" fill="var(--leaf)"/><path d="M50 60.5c6-10 18-11 23-5c-8 7 -17 8 -23 5z" fill="var(--leaf)"/><path d="M50 51c-6-10 -18-11 -23-5c8 7 17 8 23 5z" fill="var(--leaf)"/><path d="M50 41.5c6-10 18-11 23-5c-8 7 -17 8 -23 5z" fill="var(--leaf)"/><path d="M50 32c-6-10 -18-11 -23-5c8 7 17 8 23 5z" fill="var(--leaf)"/><g transform="translate(50 16)"><circle r="4" cy="-5" transform="rotate(0)" fill="var(--petal)"/><circle r="4" cy="-5" transform="rotate(72)" fill="var(--petal)"/><circle r="4" cy="-5" transform="rotate(144)" fill="var(--petal)"/><circle r="4" cy="-5" transform="rotate(216)" fill="var(--petal)"/><circle r="4" cy="-5" transform="rotate(288)" fill="var(--petal)"/><circle r="3" fill="#F6DE9A"/></g><path d="M35 80h30l-4 17H39z" fill="var(--pot)"/><rect x="31" y="74.5" width="38" height="8" rx="4" fill="var(--pot2)"/></g><rect x="128" y="101" width="7" height="14.5" rx="1.5" fill="#FBF1DC"/><ellipse cx="131.5" cy="96.5" rx="2.6" ry="4.2" fill="#F6C56B"/><path d="M219 103q-3-4 0-7M224 103q-3-4 0-7" stroke="#C9B7A8" stroke-width="1.5" fill="none" stroke-linecap="round"/><rect x="215" y="105.5" width="13" height="10" rx="3" fill="#F3B7C5"/><circle cx="229.5" cy="110" r="3" fill="none" stroke="#F3B7C5" stroke-width="1.8"/><ellipse cx="180" cy="203" rx="94" ry="17" fill="#F5C9D3"/><ellipse cx="180" cy="203" rx="76" ry="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/><circle cx="53.5" cy="108" r="36" fill="#FBE9A8" opacity=".3"/><rect x="52" y="108" width="3" height="64" fill="#C9A98F"/><ellipse cx="53.5" cy="173" rx="13" ry="3.5" fill="#C9A98F"/><path d="M39 108h29l-7-22H46z" fill="#F8E3A0"/><rect x="262" y="172" width="5" height="7" fill="#B79F8C"/><rect x="311" y="172" width="5" height="7" fill="#B79F8C"/><rect x="258" y="116" width="62" height="54" rx="18" fill="#CFC3EC"/><rect x="252" y="146" width="74" height="27" rx="10" fill="#DDD3F3"/><rect x="247" y="138" width="14" height="35" rx="7" fill="#C3B5E6"/><rect x="317" y="138" width="14" height="35" rx="7" fill="#C3B5E6"/><path d="M131 196q14 2 11-11" stroke="#D8C4B8" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="118" cy="189" rx="15" ry="13" fill="#D8C4B8"/><path d="M110 166l1-10 7 6zM126 166l-1-10-7 6z" fill="#D8C4B8"/><circle cx="118" cy="171" r="10" fill="#D8C4B8"/><circle cx="114.5" cy="170.5" r="1.3" fill="#4A3F45"/><circle cx="121.5" cy="170.5" r="1.3" fill="#4A3F45"/><path d="M117 174h2l-1 1.4z" fill="#E6A5B5"/></svg>
+      <div class="stick"><div>Мы в ответе за тех, кого приручили.</div><div>Применю: 20 страниц перед сном вместо ленты</div></div>
+    </div>
+  </div>
+</div>
+
+<section class="band">
+  <div class="wrap">
+    <p class="eyebrow">что внутри</p>
+    <h2>Всё, чтобы книга не прошла мимо</h2>
+    <p class="lead">Обычные трекеры считают страницы. «Читальня» помогает ещё и унести из книги пользу.</p>
+    <div class="grid">
+      <div class="f"><div class="ic" style="background:var(--blush)"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16zM14 7l3 3"/></svg></div>
+        <h3>Цитаты, заметки и «Применю»</h3><p>Три вида записей: слова автора, своя мысль и дело, которое сделаешь благодаря книге. Важное — на доску в комнате.</p></div>
+      <div class="f"><div class="ic" style="background:var(--lav)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg></div>
+        <h3>Повторение, чтобы не забыть</h3><p>Приложение возвращает записи через день, три, неделю и дальше — минута в день, и прочитанное остаётся в голове.</p></div>
+      <div class="f"><div class="ic" style="background:var(--sage)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg></div>
+        <h3>Таймер и план чтения</h3><p>Читай с таймером — приложение узнает твою скорость и подскажет, сколько часов осталось до конца книги и по сколько страниц читать к сроку.</p></div>
+      <div class="f"><div class="ic" style="background:var(--butter)"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.8 6.7 19.6l1.1-6L3.4 9.4l6-.8z"/></svg></div>
+        <h3>Игра вместо дисциплины</h3><p>Задания дня, уровни, награды и серия дней. За страницы и находки дают искры — на них покупаешь кресло, гирлянду и кота.</p></div>
+      <div class="f"><div class="ic" style="background:var(--sky)"><svg viewBox="0 0 24 24"><path d="M5 4h4v16H5zM9 6h4v14H9zM14.5 7.5l3.6-1 3 12.5-3.6 1z"/></svg></div>
+        <h3>Полка с настоящими обложками</h3><p>«Читаю», «Хочу» и «Прочитано», очередь чтения и книжный вызов на год. Библиотеку можно перенести из Goodreads и StoryGraph.</p></div>
+      <div class="f"><div class="ic" style="background:var(--peach)"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></div>
+        <h3>Красивые карточки</h3><p>Любую цитату, прочитанную книгу и итоги года можно превратить в картинку и отправить друзьям или в сторис.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="eyebrow">как это работает</p>
+    <h2>Три шага в день</h2>
+    <div class="steps">
+      <div><h3>Почитай</h3><p>Отметь, на какой странице остановилась, или включи таймер. Растение на подоконнике растёт с каждой страницей.</p></div>
+      <div><h3>Сохрани находку</h3><p>Цитата, мысль или дело на потом — запись занимает полминуты. На Android текст можно прислать прямо из читалки через «Поделиться», если «Читальня» установлена на телефон.</p></div>
+      <div><h3>Загляни в комнату</h3><p>Забери искры за задания дня, повтори пару старых записей и купи в лавке что-нибудь уютное.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap quote">
+    <p>Прочитать книгу — полдела. Вторая половина — вспомнить через месяц, что в ней было важного.</p>
+    <span>ради этого и сделана «Читальня»</span>
+  </div>
+</section>
+
+<section>
+  <div class="wrap" style="max-width:760px">
+    <p class="eyebrow">вопросы</p>
+    <h2>Коротко о главном</h2>
+    <details><summary>Это бесплатно?</summary><p>Да. Всё, что есть в приложении сейчас, доступно бесплатно и без рекламы.</p></details>
+    <details><summary>Нужно ли что-то устанавливать?</summary><p>Нет. «Читальня» открывается в браузере телефона. Чтобы она была под рукой как обычное приложение, в меню браузера выбери «На экран Домой» или «Установить». Ещё её можно открыть прямо в Telegram.</p></details>
+    <details><summary>Где хранятся мои записи?</summary><p>На твоём устройстве — поэтому приложение работает без интернета. В Telegram записи дополнительно сохраняются в твоём Telegram-аккаунте и видны на всех твоих устройствах. Копию можно в любой момент сохранить в файл. Подробнее — на странице <a href="privacy.html">о данных</a>.</p></details>
+    <details><summary>Я уже веду книги в Goodreads или StoryGraph. Можно перенести?</summary><p>Да. Выгрузи библиотеку оттуда в файл CSV и загрузи его в профиле «Читальни» — книги, оценки и отзывы перенесутся, повторы пропустятся.</p></details>
+    <details><summary>Можно ли забрать свои записи?</summary><p>В любой момент: конспект каждой книги выгружается текстом, а вся библиотека — одним файлом. Данные можно и полностью удалить одной кнопкой в профиле.</p></details>
+    <details><summary>Есть ли тёмная тема?</summary><p>Есть: «Ночь» — для чтения перед сном, плюс три светлых настроения комнаты: «Персик», «Лаванда» и «Шалфей».</p></details>
+  </div>
+</section>
+
+<section class="band final">
+  <div class="wrap">
+    <h2>Твоя комната уже ждёт</h2>
+    <p class="lead" style="margin:0 auto">Начать — меньше минуты: имя, цель на день и первая книга.</p>
+    <div class="cta"><a class="btn" href="./">Открыть приложение</a><a class="btn soft" href="https://t.me/Chitalnya_0Bot" rel="noopener">Открыть в Telegram</a></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer><span>© 2027 Читальня</span><span><a href="privacy.html">Как хранятся данные</a></span></footer>
+</div>
+</body>
+</html>

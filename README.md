@@ -16,3 +16,5 @@ python3 -m http.server 4173
 
 - `index.html`, `styles.css`, `app.js` — приложение
 - `manifest.webmanifest`, `sw.js`, `icons/` — установка и офлайн-режим
+- `about.html`, `privacy.html`, `robots.txt`, `sitemap.xml` — лендинг и страница о данных
+- `config.js`, `supabase.sql` — вход по почте и синхронизация (включается, когда заполнен `config.js`)
